@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/economy.php';
 
 /**
  * Genera los cargos recurrentes que correspondan hasta el mes actual.
@@ -35,6 +36,8 @@ function sync_recurring_charges(PDO $pdo): int {
     $insert = $pdo->prepare("INSERT INTO cargos(fecha,tipo,concepto,inquilino_id,importe,mes,pagado_por,recurrente_id,periodo_recurrente) VALUES(?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE id=id");
     $priceForMonth = $pdo->prepare('SELECT importe FROM cargos_recurrentes_precios WHERE recurrente_id=? AND fecha_efecto<=? ORDER BY fecha_efecto DESC,id DESC LIMIT 1');
     $created = 0;
+    $rules=economy_template_rules($pdo);
+    $classify=$rules?$pdo->prepare('INSERT INTO cargos_clasificacion(cargo_id,naturaleza,usuario_id) VALUES(?,?,?)'):null;
 
     foreach ($tenants as $tenant) {
         $tenantId = (int)$tenant['id'];
@@ -126,7 +129,11 @@ function sync_recurring_charges(PDO $pdo): int {
                     $amount, $monthKey, $template['pagado_por'],
                     (int)$template['id'], $monthKey
                 ]);
-                $created += $insert->rowCount();
+                $inserted=$insert->rowCount();
+                if($inserted===1&&$classify&&isset($rules[(int)$template['id']])){
+                    $classify->execute([(int)$pdo->lastInsertId(),$rules[(int)$template['id']],(int)(current_user()['id']??0)]);
+                }
+                $created += $inserted;
             }
         }
     }

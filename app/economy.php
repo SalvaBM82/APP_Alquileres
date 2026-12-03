@@ -88,3 +88,12 @@ function economy_deposit_plan(PDO $pdo,int $tenant,int $deposit,int $damage): ar
     $debtPart=$deposit-$left;$damagePart=min($damage,$left);
     return ['debt'=>$debt,'debtPart'=>$debtPart,'damagePart'=>$damagePart,'refund'=>$left-$damagePart,'plan'=>$plan];
 }
+
+function economy_rules_ready(PDO $pdo): bool {
+    static $ready=null;
+    if($ready===null)$ready=economy_ready($pdo)&&(int)$pdo->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='recurrentes_clasificacion'")->fetchColumn()===1;
+    return $ready;
+}
+function economy_template_rules(PDO $pdo): array {
+    return economy_rules_ready($pdo)?$pdo->query('SELECT recurrente_id,naturaleza FROM recurrentes_clasificacion')->fetchAll(PDO::FETCH_KEY_PAIR):[];
+}

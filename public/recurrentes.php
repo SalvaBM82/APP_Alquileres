@@ -3,7 +3,7 @@ require __DIR__ . '/../app/bootstrap.php';
 require_login();
 require_once __DIR__ . '/../app/recurring_charges.php';
 require_once __DIR__ . '/../app/economy.php';
-$user=current_user();
+$user=current_user();$rulesReady=economy_rules_ready($pdo);
 if($_SERVER['REQUEST_METHOD']!=='POST')sync_recurring_charges($pdo);
 $error='';$ok=(string)($_SESSION['recurring_flash']??'');unset($_SESSION['recurring_flash']);
 $action='';
@@ -18,6 +18,8 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    if(!in_array($duration,['INDEFINIDA','TEMPORAL'],true))throw new RuntimeException('Selecciona una duración válida.');
    $end=$duration==='TEMPORAL'?($_POST['fecha_fin']??''):null;
    if($duration==='TEMPORAL'&&(!$end||!is_string($end)||!preg_match('/^\d{4}-\d{2}-\d{2}$/D',$end)||!checkdate((int)substr($end,5,2),(int)substr($end,8,2),(int)substr($end,0,4))))throw new RuntimeException('Indica una fecha de finalización válida para el cargo temporal.');
+   $nature=$_POST['naturaleza']??'REVISAR';
+   if(!in_array($nature,['REVISAR','COBRAR','GASTO'],true))throw new RuntimeException('Clasificación no válida.');
    $priceEffect=trim($_POST['fecha_efecto_precio']??'');$payer=$_POST['pagado_por']??'Inquilino';
    if(!in_array($scope,['unidad','inquilino'],true))throw new RuntimeException('Selecciona el ámbito de la plantilla.');
    if((!in_array($type,$types,true)&&!$sameInactiveType)||!in_array($period,array_keys($periods),true)||!in_array($payer,['Propietario','Inquilino','Otro'],true))throw new RuntimeException('Revisa el tipo, periodicidad y quién paga.');
@@ -41,6 +43,10 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     $pdo->beginTransaction();
     $pdo->prepare('INSERT INTO cargos_recurrentes(unidad_id,inquilino_id,tipo,concepto,importe,periodicidad,fecha_inicio,fecha_fin,pagado_por,activo) VALUES(?,?,?,?,?,?,?,?,?,1)')->execute([$unitId?:null,$tenantId?:null,$type,$concept,$amount,$period,$start,$end,$payer]);$id=(int)$pdo->lastInsertId();$effectDate=substr($start,0,7).'-01';$pdo->prepare('INSERT INTO cargos_recurrentes_precios(recurrente_id,fecha_efecto,importe) VALUES(?,?,?)')->execute([$id,$effectDate,$amount]);
    }
+   if($rulesReady&&isset($_POST['naturaleza'])){
+    if($nature==='REVISAR')$pdo->prepare('DELETE FROM recurrentes_clasificacion WHERE recurrente_id=?')->execute([$id]);
+    else $pdo->prepare('INSERT INTO recurrentes_clasificacion(recurrente_id,naturaleza,usuario_id) VALUES(?,?,?) ON DUPLICATE KEY UPDATE naturaleza=VALUES(naturaleza),usuario_id=VALUES(usuario_id)')->execute([$id,$nature,(int)$user['id']]);
+   }
    $created=sync_recurring_charges($pdo);$pdo->commit();$ok='Plantilla guardada. '.($created?'Se han generado '.$created.' cargos nuevos.':'No había cargos pendientes que generar.');if($id&&isset($priceChanged)&&$priceChanged)$ok.=' El nuevo precio se aplica desde '.$priceEffect.' a los cargos pendientes; los ya pagados se han conservado.';
    $_SESSION['recurring_flash']=$ok;header('Location: recurrentes.php');exit;
   }elseif($action==='sync'){
@@ -59,10 +65,11 @@ if($canManage&&isset($_GET['edit'])){
 }
 $formFailed=$canManage&&$action==='save'&&$error!=='';
 $showForm=$canManage&&($edit!==null||isset($_GET['nuevo'])||$formFailed);
-$form=$edit??[];
+$rules=economy_template_rules($pdo);
+$form=$edit??[];if($edit)$form['naturaleza']=$rules[(int)$edit['id']]??'REVISAR';
 if($formFailed){
  $form=['id'=>(int)($_POST['id']??0),'unidad_id'=>($_POST['scope']??'unidad')==='unidad'?(int)($_POST['unidad_id']??0):null,'inquilino_id'=>($_POST['scope']??'unidad')==='inquilino'?(int)($_POST['inquilino_id']??0):null];
- foreach(['tipo','concepto','importe','periodicidad','pagado_por','fecha_inicio','fecha_fin','fecha_efecto_precio','duracion'] as $field){
+ foreach(['tipo','concepto','importe','periodicidad','pagado_por','fecha_inicio','fecha_fin','fecha_efecto_precio','duracion','naturaleza'] as $field){
   if(is_string($_POST[$field]??null))$form[$field]=$_POST[$field];
  }
 }
@@ -107,6 +114,7 @@ function rv(array $row,string $key,$default=''):string{return e($row[$key]??$def
 <div><label>Pagado por *</label><select name="pagado_por"><?php foreach(['Inquilino','Propietario','Otro'] as $v):?><option value="<?=$v?>" <?=rv($form,'pagado_por','Inquilino')===$v?'selected':''?>><?=e($v)?></option><?php endforeach;?></select></div>
 <div><label>Desde *</label><input type="date" name="fecha_inicio" required value="<?=rv($form,'fecha_inicio',date('Y-m-d'))?>"></div>
 <div><label>Precio vigente desde (mes)</label><input type="month" name="fecha_efecto_precio" value="<?=rv($form,'fecha_efecto_precio',date('Y-m'))?>"><small>Si cambias el importe, se aplicará desde este mes a los cargos pendientes. Los pagados no se modifican.</small></div>
+<?php if($rulesReady):?><div><label for="naturaleza">Clasificación económica</label><select name="naturaleza" id="naturaleza"><?php foreach(['REVISAR'=>'Revisar manualmente','COBRAR'=>'Deuda del inquilino','GASTO'=>'Gasto del propietario'] as $v=>$label):?><option value="<?=$v?>" <?=rv($form,'naturaleza','REVISAR')===$v?'selected':''?>><?=e($label)?></option><?php endforeach;?></select><small>Solo afecta a nuevos cargos generados. Los registros existentes conservan su clasificación.</small></div><?php endif;?>
 <div><label for="duracion">Duración del cargo *</label><select name="duracion" id="duracion" required><option value="INDEFINIDA" <?=!$isTemporary?'selected':''?>>Indefinida (sin fecha de fin)</option><option value="TEMPORAL" <?=$isTemporary?'selected':''?>>Temporal (hasta una fecha)</option></select><small>La plantilla indefinida permanece vigente aunque cambie el inquilino.</small></div>
 <div id="end-field" <?=!$isTemporary?'hidden':''?>><label for="fecha_fin">Fecha de finalización (solo temporal)</label><input type="date" id="fecha_fin" name="fecha_fin" value="<?=$isTemporary?rv($form,'fecha_fin'):''?>" <?=!$isTemporary?'disabled':''?>><small>Obligatoria únicamente si seleccionas duración temporal.</small></div>
 <div class="full actions"><button class="btn primary">Guardar plantilla</button><a class="btn outline" href="recurrentes.php">Cancelar</a></div></form></section></div><?php endif;?>
@@ -114,7 +122,7 @@ function rv(array $row,string $key,$default=''):string{return e($row[$key]??$def
 $today=date('Y-m-d');
 $status=!(int)$r['activo']?'Desactivada':(!empty($r['fecha_fin'])&&$r['fecha_fin']<$today?'Finalizada':($r['fecha_inicio']>$today?'Programada':'Activa'));
 $statusClass=['Desactivada'=>'status-off','Finalizada'=>'status-ended','Programada'=>'status-scheduled','Activa'=>'status-on'][$status];
-?><tr><td><?=!empty($r['inquilino_id'])?'Inquilino':'Unidad'?></td><td><?=e(!empty($r['inquilino_id'])?($r['inquilino_nombre'].' · '.($r['tenant_unit']??'')):($r['ubicacion_nombre'].' · '.$r['unidad_nombre']))?></td><td><?=e($r['concepto'])?><br><small><?=e($r['tipo'])?></small></td><td><?=e($periods[$r['periodicidad']]??$r['periodicidad'])?></td><td><?=money($r['importe'])?></td><td><?=e($r['fecha_inicio'])?><?=!empty($r['fecha_fin'])?' – '.e($r['fecha_fin']):' – Indefinida'?></td><td><span class="<?=$statusClass?>"><?=e($status)?></span><?php if($status==='Finalizada'):?><br><small>Edita la duración para reanudarla.</small><?php endif;?></td><td class="actions"><?php if($canManage):?><a class="btn outline" href="recurrentes.php?edit=<?=$r['id']?>">Editar</a><form method="post" onsubmit="return confirm('¿Cambiar el estado de esta plantilla?')"><input type="hidden" name="csrf" value="<?=e(csrf_token())?>"><input type="hidden" name="action" value="toggle"><input type="hidden" name="id" value="<?=$r['id']?>"><button class="btn outline"><?=$r['activo']?'Desactivar':'Activar'?></button></form><?php else:?>—<?php endif;?></td></tr><?php endforeach;?><?php if(!$templates):?><tr><td colspan="8">Todavía no hay plantillas. Puedes empezar creando el alquiler base de una unidad.</td></tr><?php endif;?></tbody></table></div></section>
+?><tr><td><?=!empty($r['inquilino_id'])?'Inquilino':'Unidad'?></td><td><?=e(!empty($r['inquilino_id'])?($r['inquilino_nombre'].' · '.($r['tenant_unit']??'')):($r['ubicacion_nombre'].' · '.$r['unidad_nombre']))?></td><td><?=e($r['concepto'])?><br><small><?=e($r['tipo'])?><?php if($rulesReady):?> · <?=e(['COBRAR'=>'A cobrar','GASTO'=>'Gasto','REVISAR'=>'Sin clasificar'][$rules[(int)$r['id']]??'REVISAR'])?><?php endif;?></small></td><td><?=e($periods[$r['periodicidad']]??$r['periodicidad'])?></td><td><?=money($r['importe'])?></td><td><?=e($r['fecha_inicio'])?><?=!empty($r['fecha_fin'])?' – '.e($r['fecha_fin']):' – Indefinida'?></td><td><span class="<?=$statusClass?>"><?=e($status)?></span><?php if($status==='Finalizada'):?><br><small>Edita la duración para reanudarla.</small><?php endif;?></td><td class="actions"><?php if($canManage):?><a class="btn outline" href="recurrentes.php?edit=<?=$r['id']?>">Editar</a><form method="post" onsubmit="return confirm('¿Cambiar el estado de esta plantilla?')"><input type="hidden" name="csrf" value="<?=e(csrf_token())?>"><input type="hidden" name="action" value="toggle"><input type="hidden" name="id" value="<?=$r['id']?>"><button class="btn outline"><?=$r['activo']?'Desactivar':'Activar'?></button></form><?php else:?>—<?php endif;?></td></tr><?php endforeach;?><?php if(!$templates):?><tr><td colspan="8">Todavía no hay plantillas. Puedes empezar creando el alquiler base de una unidad.</td></tr><?php endif;?></tbody></table></div></section>
 <footer>APP Alquileres · Cargos recurrentes</footer></main></div>
 <script>
 const recurringForm=document.getElementById('recurring-form');

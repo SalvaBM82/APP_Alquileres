@@ -259,3 +259,11 @@ CREATE TABLE IF NOT EXISTS ingresos_aplicaciones (
  CONSTRAINT fk_ap_ingreso FOREIGN KEY (ingreso_id) REFERENCES ingresos(id) ON DELETE RESTRICT,
  CONSTRAINT fk_ap_cargo FOREIGN KEY (cargo_id) REFERENCES cargos(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
+
+-- Clasificación automática opcional para nuevos cargos de una plantilla.
+CREATE TABLE IF NOT EXISTS recurrentes_clasificacion (
+ recurrente_id INT UNSIGNED PRIMARY KEY,
+ naturaleza ENUM('COBRAR','GASTO') NOT NULL,
+ usuario_id INT UNSIGNED NOT NULL,
+ CONSTRAINT fk_rc_plantilla FOREIGN KEY (recurrente_id) REFERENCES cargos_recurrentes(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
