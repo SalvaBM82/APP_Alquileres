@@ -75,3 +75,5 @@ Pruebas básicas sin base de datos ni nube: ejecuta `php scripts/test_backup.php
 
 ### Asistente de conexión simplificado
 En Configuración → Copias de seguridad → Conectar nube se indica la ruta de `scripts/Conectar-nube.cmd`. Ejecútalo localmente en Windows. Permite elegir Google Drive, OneDrive o Dropbox, instalar rclone con WinGet previa confirmación, autorizar en el navegador, generar un remoto cifrado y guardar la configuración sin editar PHP. Guarda una copia segura de rclone.conf; las claves no son recuperables desde la nube. El asistente no sustituye conexiones manuales existentes. Puede crear una tarea que ejecuta PHP CLI cada hora mientras la sesión de Windows esté iniciada. Para ejecución sin sesión configura la tarea manualmente. Apache debe poder leer y actualizar la configuración privada. Las preferencias avanzadas, importación e historial se mantienen plegados en la interfaz.
+
+La pantalla de backups separa Estado actual, Copias existentes, Ajustes e Historial. Crear y restaurar utilizan ventanas de confirmación; la próxima ejecución es estimada y depende del programador de Windows.
