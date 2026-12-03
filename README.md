@@ -45,3 +45,6 @@ Aplicación independiente PHP + MySQL/MariaDB basada en el documento funcional *
 
 ## Importante
 Esta es la primera implementación amplia del manual, todavía no validada de extremo a extremo en tu instalación. Antes de usar datos reales, prueba los flujos con datos ficticios y guarda copias externas. No expongas la aplicación a Internet sin HTTPS, credenciales de base de datos adecuadas y revisión de seguridad. El botón de ficha genera un PDF descargable directamente desde PHP.
+
+## Menú lateral compartido
+Todas las páginas autenticadas renderizan el menú mediante `app/sidebar.php`. Añade o reordena las opciones únicamente en ese archivo; cada vista pasa su sección activa a `render_sidebar()`. Las pantallas de administración mantienen Configuración activa y las fichas de inquilinos mantienen Inquilinos activo. El enlace Configuración solo se muestra al rol ADMIN, sin sustituir las comprobaciones de permisos de cada página. Login, instalación y descargas no necesitan menú lateral.
