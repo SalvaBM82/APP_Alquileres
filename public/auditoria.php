@@ -1,6 +1,6 @@
 <?php
 require __DIR__.'/../app/bootstrap.php';require_admin();require_once __DIR__.'/../app/management.php';
-management_head('Historial de modificaciones','auditoria','Trazabilidad de las operaciones y sus valores anteriores y posteriores.');
+management_head('Historial de modificaciones','auditoria','Trazabilidad de las operaciones y sus valores anteriores y posteriores.');require_once __DIR__.'/../app/tabs.php';render_config_tabs('auditoria');
 if(!management_ready($pdo)){management_migration_notice();management_end();exit;}
 $entity=is_string($_GET['entidad']??null)?substr($_GET['entidad'],0,80):'';$page=max(1,min(100000,(int)($_GET['pagina']??1)));$size=50;$offset=($page-1)*$size;
 $triggers=(int)$pdo->query("SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() AND TRIGGER_NAME LIKE 'aa_aud_%'")->fetchColumn();

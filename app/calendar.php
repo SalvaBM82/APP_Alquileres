@@ -40,6 +40,6 @@ function calendar_events(PDO $pdo,string $from,string $to,int $tenant=0,int $loc
   $q=$pdo->prepare("SELECT i.id,i.unidad_id,i.titulo,i.fecha_objetivo,i.prioridad,u.ubicacion_id,u.nombre FROM incidencias i JOIN unidades u ON u.id=i.unidad_id WHERE i.estado<>'RESUELTA' AND i.fecha_objetivo IS NOT NULL AND (?=0 OR u.ubicacion_id=?)");$q->execute([$location,$location]);
   foreach($q->fetchAll() as $r)$add($r['fecha_objetivo'],'MANTENIMIENTO','Incidencia · '.$r['titulo'],$r['nombre'].' · '.$r['prioridad'],'incidencias.php?unidad_id='.(int)$r['unidad_id'],$r['fecha_objetivo']<$today);
  }
- if(!$tenant&&!$location)foreach($pdo->query('SELECT * FROM recordatorios WHERE realizado=0 ORDER BY fecha,id')->fetchAll() as $r)$add($r['fecha'],'RECORDATORIO',$r['titulo'],$r['notas']??'','calendario.php?mes='.substr($r['fecha'],0,7).'#recordatorios',$r['fecha']<$today);
+ if(!$tenant&&!$location)foreach($pdo->query('SELECT * FROM recordatorios WHERE realizado=0 ORDER BY fecha,id')->fetchAll() as $r)$add($r['fecha'],'RECORDATORIO',$r['titulo'],$r['notas']??'','calendario.php?mes='.substr($r['fecha'],0,7).'&tab=recordatorios#recordatorios',$r['fecha']<$today);
  usort($events,static fn($a,$b)=>strcmp($a['date'],$b['date'])?:strcmp($a['type'],$b['type']));return $events;
 }

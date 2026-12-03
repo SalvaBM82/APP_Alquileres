@@ -313,3 +313,12 @@ html{scrollbar-gutter:stable}
  .app-topbar .app-topbar-filters{gap:4px 8px}
 }
 @media print{.topbar.app-topbar{display:none!important}}
+
+
+/* Navegación común por pestañas de sección. Los módulos mantienen sus rutas y permisos. */
+.app-tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--line);margin:12px 0 18px}
+.app-tabs a{display:block;padding:10px 15px;color:inherit;text-decoration:none;border-bottom:3px solid transparent;font-weight:600;white-space:nowrap}
+.app-tabs a.active{border-color:var(--blue);color:var(--blue)}
+.app-tabs a:hover{background:#edf2f9;border-radius:6px 6px 0 0}
+.app-tabs a:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+@media(max-width:650px){.app-tabs{gap:2px}.app-tabs a{padding:9px 10px;font-size:12px}}

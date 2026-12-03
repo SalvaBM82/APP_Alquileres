@@ -118,3 +118,6 @@ Control de cobros: cinco pestañas (Resumen, Cargos, Cobros, Conciliar e Histori
 
 ### Cabecera compartida
 Todas las páginas autenticadas utilizan `app/topbar.php` y el estilo común de `public/assets/app.css`. El logo, identidad de usuario y cierre de sesión no dependen de la sección. Los filtros superiores pertenecen al resumen/listados generales: desde otros módulos abren el resumen, sin modificar los filtros particulares de cada módulo. Las acciones específicas se sitúan en el contenido. Las pantallas de login y configuración inicial conservan su diseño independiente. Las páginas autenticadas versionan la hoja de estilos mediante su fecha de modificación para evitar cachés obsoletas.
+
+### Navegación por pestañas
+`app/tabs.php` centraliza las nuevas pestañas de Configuración (identidad, categorías, usuarios, copias, auditoría), Estadísticas (resumen, mensual, ubicaciones, unidades, contratos, inquilinos y vista histórica), Propietarios (fichas y asignaciones) y Calendario (calendario, avisos, agenda, recordatorios). Se mantienen las rutas y permisos originales; los filtros estadísticos se conservan al cambiar de pestaña y Exportar Excel sigue exportando el conjunto filtrado. No requiere migración SQL.
