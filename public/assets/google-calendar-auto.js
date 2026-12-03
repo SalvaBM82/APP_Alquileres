@@ -28,7 +28,7 @@
    if(typeof data.revision==='string'){stale=data.revision!==revision.dataset.gcCalendarRevision;applyRefresh();}
   }catch(e){}finally{refreshing=false;}
  }
- document.addEventListener('submit',()=>{submitting=true;},true);
+ document.addEventListener('submit',event=>{queueMicrotask(()=>{if(!event.defaultPrevented&&event.target.getAttribute('method')!=='dialog')submitting=true;});},true);
  document.addEventListener('close',()=>setTimeout(applyRefresh,0),true);
  document.addEventListener('focusout',()=>setTimeout(applyRefresh,0),true);
 

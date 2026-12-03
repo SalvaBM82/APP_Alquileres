@@ -723,3 +723,16 @@ html[data-app-theme="dark"] img.app-logo-dark,html[data-app-theme="dark"] .app-t
 
 /* Fichas fiscales anuales */
 .fiscal-form{margin-top:16px}.fiscal-form input,.fiscal-form textarea{width:100%}.fiscal-preview{padding:14px;border:1px solid var(--line);border-radius:8px;background:var(--surface-soft);font-weight:600;line-height:1.6}.fiscal-record{padding:12px 0;border-bottom:1px solid var(--line)}.fiscal-record:last-child{border-bottom:0}.fiscal-record h3{margin:0 0 5px}
+
+
+/* Shared, theme-aware confirmations and validation notices. */
+dialog.app-message-dialog{box-sizing:border-box;width:min(440px,calc(100vw - 28px));max-height:calc(100dvh - 28px);overflow:auto;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);padding:22px;box-shadow:0 20px 70px #0005;font:inherit}
+dialog.app-message-dialog::backdrop{background:rgba(10,18,32,.55)}
+.app-message-heading{display:flex;align-items:center;gap:12px;margin:0 0 14px}
+.app-message-heading h2{font-size:19px;line-height:1.35;margin:0;font-weight:650}
+.app-message-symbol{flex:0 0 36px;height:36px;border-radius:10px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent);font-weight:750;font-size:21px}
+.app-message-danger .app-message-symbol{color:var(--red);background:var(--surface-soft);border:1px solid var(--line)}
+.app-message-dialog p{margin:0 0 20px;color:var(--ink);line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
+.app-message-actions{display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:8px;margin:0;padding:14px 0 0;border-top:1px solid var(--line)}
+.app-message-actions .btn[hidden]{display:none}
+@media(max-width:480px){dialog.app-message-dialog{padding:18px}.app-message-actions .btn{flex:1;min-height:44px}}

@@ -151,7 +151,7 @@ dialog.calendar-editor .calendar-editor-footer .btn{white-space:normal}
  <?php if($r['id']):?>
  <div class="calendar-editor-secondary">
   <form method="post"><?php management_csrf();?><input type="hidden" name="id" value="<?=(int)$r['id']?>"><button type="submit" class="btn outline <?=$r['realizado']?'':'calendar-editor-complete'?>" name="action" value="toggle"><?=$r['realizado']?'Reabrir evento':'Marcar realizado'?></button></form>
-  <form method="post" onsubmit="return confirm('¿Eliminar este evento? Si está vinculado, también se eliminará de Google Calendar.')"><?php management_csrf();?><input type="hidden" name="id" value="<?=(int)$r['id']?>"><button type="submit" class="btn danger" name="action" value="delete">Eliminar evento</button></form>
+  <form method="post" data-app-confirm="¿Eliminar este evento? Si está vinculado, también se eliminará de Google Calendar."><?php management_csrf();?><input type="hidden" name="id" value="<?=(int)$r['id']?>"><button type="submit" class="btn danger" name="action" value="delete">Eliminar evento</button></form>
  </div>
  <?php endif;?>
 </div>
