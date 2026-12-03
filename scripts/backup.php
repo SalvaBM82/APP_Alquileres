@@ -12,7 +12,7 @@ try{
         if($last&&time()-$last<$hours*3600)return 'Todavía no corresponde generar una copia.';
         try{
             $pdo=new PDO("mysql:host={$cfg['db_host']};dbname={$cfg['db_name']};charset=utf8mb4",$cfg['db_user'],$cfg['db_pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,PDO::ATTR_EMULATE_PREPARES=>false]);
-        }catch(Throwable $e){backup_event('ERROR','La tarea programada no pudo conectar con la base de datos.');throw $e;}
+        }catch(Throwable $e){backup_event('ERROR','La tarea programada no pudo conectar con la base de datos.',['last_backup_status'=>'ERROR']);throw $e;}
         return backup_job($pdo,true);
     });
     echo $result.PHP_EOL;

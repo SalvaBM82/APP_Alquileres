@@ -2,7 +2,7 @@
 require __DIR__.'/../app/bootstrap.php';require_admin();require_once __DIR__.'/../app/backup_service.php';
 $msg=(string)($_SESSION['backup_flash']??'');unset($_SESSION['backup_flash']);$err='';$remoteRows=null;$settings=backup_settings();
 if($_SERVER['REQUEST_METHOD']==='POST'){
- verify_csrf();$action=$_POST['action']??'';
+ verify_csrf();$action=$_POST['action']??'';if(function_exists('set_time_limit'))@set_time_limit(600);
  try{
   backup_lock(function()use($pdo,$action,&$msg,&$remoteRows,&$settings){
    if($action==='save'){
@@ -47,6 +47,7 @@ $logPath=backup_dir().'/.cloud-history.log';$history=is_file($logPath)?array_sli
 <?php if($msg):?><div class="notice" role="status"><?=e($msg)?></div><?php endif;?><?php if($err):?><div class="notice error" role="alert"><?=e($err)?></div><?php endif;?>
 <div class="kpis"><div class="kpi"><span>Copias locales</span><strong><?=count($files)?></strong></div><div class="kpi"><span>Almacenamiento remoto</span><strong><?=$settings['enabled']?'Activado':'Desactivado'?></strong></div><div class="kpi"><span>Frecuencia configurada</span><strong><?=$settings['hours']?(int)$settings['hours'].' h':'Manual'?></strong></div><div class="kpi"><span>Última operación</span><strong><?=e($state['status']??'Sin registros')?></strong><small><?=e($state['at']??'')?></small></div></div>
 <?php if(isset($state['message'])):?><p class="muted"><?=e($state['message'])?></p><?php endif;?>
+<?php if(($state['last_backup_status']??'')==='ERROR'):?><div class="notice error">La última generación de copia no se completó correctamente. Revisa el historial y crea una nueva copia para comprobarlo.</div><?php endif;?>
 <section class="panel"><div class="page-head"><h2>Configuración de nube y programación</h2><form method="post"><input type="hidden" name="csrf" value="<?=e(csrf_token())?>"><button name="action" value="test" class="btn outline">Probar conexión</button></form></div>
 <p class="muted">Google Drive, OneDrive, Dropbox, S3, WebDAV y otros proveedores mediante un remoto rclone de tipo crypt. <?=$configured?'Archivo de conexión encontrado; comprueba el acceso.':'Falta configurar config/backup-cloud.local.php.'?> El cifrado remoto es obligatorio. Las copias locales son SQL sin cifrar; protege el disco.</p>
 <form method="post" class="form-grid"><input type="hidden" name="csrf" value="<?=e(csrf_token())?>"><input type="hidden" name="action" value="save">

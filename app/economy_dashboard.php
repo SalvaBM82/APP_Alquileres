@@ -16,7 +16,7 @@ if((current_user()['rol']??'')==='ADMIN'){
   $backupAlert=backup_state();$backupPrefs=backup_settings();$backupHeartbeat=(int)(backup_read_json('.cloud-heartbeat.json')['at']??0);
   $backupStale=(int)$backupPrefs['hours']>0&&(!$backupHeartbeat||time()-$backupHeartbeat>7200);
  }catch(Throwable $ex){$backupAlert=['status'=>'ERROR','message'=>'No se puede leer el estado de las copias.'];$backupStale=false;}
- if(($backupAlert['status']??'')==='ERROR'||$backupStale):?><div class="notice error"><?=$backupStale?'No se detecta la tarea programada de copias en las últimas dos horas.':'Última operación de copias con error.'?> <a href="backup.php">Revisar copias de seguridad</a>.</div><?php endif;
+ if(($backupAlert['status']??'')==='ERROR'||($backupAlert['last_backup_status']??'')==='ERROR'||$backupStale):?><div class="notice error"><?=$backupStale?'No se detecta la tarea programada de copias en las últimas dos horas.':'Hay un error reciente de copias de seguridad.'?> <a href="backup.php">Revisar copias de seguridad</a>.</div><?php endif;
 }$refundPending=0;$refundUnknown=0;
 if(contract_economy_ready($pdo)){
  $depositIds=array_fill_keys(array_column($data['deposits'],'id'),true);

@@ -27,7 +27,10 @@ function backup_existing(string $name): string {
     return $path;
 }
 function backup_temp(): string {
-    $p=tempnam(backup_dir(),'.tmp-');if($p===false)throw new RuntimeException('No se pudo crear el archivo temporal.');@chmod($p,0600);return $p;
+    $dir=backup_dir();$p=tempnam($dir,'.tmp-');
+    if($p===false)throw new RuntimeException('No se pudo crear el archivo temporal.');
+    if(realpath(dirname($p))!==realpath($dir)){@unlink($p);throw new RuntimeException('La carpeta privada de copias no permite crear archivos temporales.');}
+    @chmod($p,0600);return $p;
 }
 function backup_read_json(string $name,array $default=[]): array {
     $p=backup_dir().'/'.$name;if(!is_file($p))return $default;
@@ -147,7 +150,7 @@ function backup_cloud_path(array $c,string $name=''): string {
 function backup_cloud_list(array $c): array {
     $raw=backup_rclone($c,['lsjson',backup_cloud_path($c),'--files-only','--no-mimetype']);
     $items=json_decode($raw,true,512,JSON_THROW_ON_ERROR);if(!is_array($items))throw new RuntimeException('No se pudo listar la nube.');
-    $rows=[];foreach($items as $r){$name=$r['Name']??'';if(is_string($name)&&backup_remote_name($name)&&($r['Path']??'')===$name&&!($r['IsDir']??true))$rows[$name]=$r;}
+    $rows=[];foreach($items as $r){$name=$r['Name']??'';if(is_string($name)&&backup_remote_name($name)&&($r['Path']??'')===$name&&!($r['IsDir']??true)){if(isset($rows[$name]))throw new RuntimeException('La nube contiene nombres duplicados. Revisa la carpeta antes de aplicar retención.');$rows[$name]=$r;}}
     krsort($rows,SORT_STRING);return $rows;
 }
 function backup_cloud_test(array $c): void {
@@ -244,6 +247,6 @@ function backup_job(PDO $pdo,bool $scheduled=false): string {
             $c=backup_cloud_checked();$remote=backup_cloud_upload($c,$path);$message.=' · nube verificada';
             if($scheduled)backup_cloud_prune($c,$s,$remote);
         }
-        backup_event('OK',$message,['last_success'=>time()]);return $message;
-    }catch(Throwable $e){backup_event('ERROR',$message.' · '.$e->getMessage());throw new RuntimeException($message.' '.$e->getMessage(),0,$e);}
+        backup_event('OK',$message,['last_success'=>time(),'last_backup_status'=>'OK']);return $message;
+    }catch(Throwable $e){backup_event('ERROR',$message.' · '.$e->getMessage(),['last_backup_status'=>'ERROR']);throw new RuntimeException($message.' '.$e->getMessage(),0,$e);}
 }
