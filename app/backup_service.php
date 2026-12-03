@@ -121,8 +121,8 @@ function backup_restore(PDO $pdo,string $path): string {
 }
 function backup_cloud_config(): array {
     $file=__DIR__.'/../config/backup-cloud.local.php';
-    if(!is_file($file))throw new RuntimeException('Copia config/backup-cloud.example.php a backup-cloud.local.php y configura rclone.');
-    $c=require $file;
+    $c=is_file($file)?require $file:backup_read_json('.cloud-connection.json');
+    if(!$c)throw new RuntimeException('Primero ejecuta el asistente Conectar nube en Windows.');
     if(!is_array($c)||!is_string($c['rclone']??null)||!is_file($c['rclone'])||!is_string($c['config']??null)||!is_file($c['config']))throw new RuntimeException('Revisa las rutas de rclone.exe y rclone.conf.');
     $conf=realpath($c['config']);$root=realpath(__DIR__.'/..');
     $norm=static fn($s)=>strtolower(str_replace('\\','/',$s));
@@ -140,7 +140,7 @@ function backup_cloud_checked(): array {
     $c=backup_cloud_config();
     // Exigir crypt. Nunca se muestra ni se registra el contenido de la configuración.
     $redacted=backup_rclone($c,['config','redacted',$c['remote']]);
-    if(!preg_match('/^\s*type\s*=\s*crypt\s*$/mi',$redacted))throw new RuntimeException('El remoto seleccionado debe ser de tipo crypt. No se subirán SQL sin cifrar.');
+    if(!preg_match('/^\s*type\s*=\s*crypt\s*$/mi',$redacted)||preg_match('/^\s*no_data_encryption\s*=\s*true\s*$/mi',$redacted))throw new RuntimeException('El almacenamiento debe cifrar los datos. No se subirán SQL sin cifrar.');
     return $c;
 }
 function backup_cloud_path(array $c,string $name=''): string {
