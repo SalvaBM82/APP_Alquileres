@@ -75,6 +75,35 @@ function render_sidebar(string $active): void {
         };
         button.addEventListener('click',()=>setOpen(!nav.classList.contains('mobile-menu-open')));
         const desktop=nav.querySelector('.desktop-menu-toggle');
+        const desktopViewport=window.matchMedia('(min-width:651px)');
+        const compactViewport=window.matchMedia('(min-width:1000px)');
+        const scrollKey=()=> 'alquileres.nav.scroll.'+(compactViewport.matches&&document.documentElement.classList.contains('app-nav-collapsed')?'compact':'full');
+        const saveScroll=()=>{
+            if(!desktopViewport.matches)return;
+            try{sessionStorage.setItem(scrollKey(),String(nav.scrollTop));}catch(e){}
+        };
+        // Mover solamente el contenedor lateral, nunca el documento principal.
+        const revealActive=()=>{
+            if(!desktopViewport.matches)return;
+            const active=links.querySelector('[aria-current="page"]');
+            if(!active)return;
+            const area=nav.getBoundingClientRect(),item=active.getBoundingClientRect();
+            const top=area.top+nav.clientTop+4,bottom=area.top+nav.clientTop+nav.clientHeight-4;
+            if(item.top<top)nav.scrollTop+=item.top-top;
+            else if(item.bottom>bottom)nav.scrollTop+=item.bottom-bottom;
+        };
+        const restoreScroll=()=>{
+            if(!desktopViewport.matches)return;
+            let position=null;
+            try{position=sessionStorage.getItem(scrollKey());}catch(e){}
+            if(position!==null&&Number.isFinite(Number(position)))nav.scrollTop=Math.max(0,Number(position));
+            revealActive();
+        };
+        // La cabecera puede ocupar dos filas en pantallas intermedias.
+        const header=document.querySelector('.app-topbar');
+        const measureHeader=()=>{
+            if(header)document.documentElement.style.setProperty('--app-nav-header-height',Math.ceil(header.getBoundingClientRect().height)+'px');
+        };
         const setCollapsed=collapsed=>{
             document.documentElement.classList.toggle('app-nav-collapsed',collapsed);
             desktop.setAttribute('aria-expanded',String(!collapsed));
@@ -85,8 +114,25 @@ function render_sidebar(string $active): void {
         };
         let collapsed=false;try{collapsed=localStorage.getItem('alquileres.nav')==='compact';}catch(e){}
         setCollapsed(collapsed);
-        desktop.addEventListener('click',()=>setCollapsed(!document.documentElement.classList.contains('app-nav-collapsed')));
-        links.addEventListener('click',event=>{if(event.target.closest('a') && window.matchMedia('(max-width:650px)').matches)setOpen(false);});
+        measureHeader();
+        restoreScroll();
+        nav.addEventListener('scroll',saveScroll,{passive:true});
+        window.addEventListener('pagehide',saveScroll);
+        window.addEventListener('pageshow',event=>{if(event.persisted){measureHeader();restoreScroll();}});
+        window.addEventListener('resize',()=>{measureHeader();revealActive();saveScroll();});
+        if(header&&typeof ResizeObserver!=='undefined')new ResizeObserver(measureHeader).observe(header);
+        desktop.addEventListener('click',()=>{
+            saveScroll();
+            setCollapsed(!document.documentElement.classList.contains('app-nav-collapsed'));
+            nav.scrollTop=0;
+            restoreScroll();
+            saveScroll();
+        });
+        links.addEventListener('click',event=>{
+            if(!event.target.closest('a'))return;
+            saveScroll();
+            if(!desktopViewport.matches)setOpen(false);
+        });
         nav.addEventListener('keydown',event=>{if(event.key==='Escape' && nav.classList.contains('mobile-menu-open')){setOpen(false);button.focus();}});
     })();
     </script>

@@ -539,3 +539,19 @@ html[data-app-theme="dark"] img.app-logo-dark,html[data-app-theme="dark"] .app-t
 .recurring-status.status-scheduled{background:var(--accent-soft);color:var(--accent)}
 @media(max-width:650px){.app-topbar .app-profile{padding:0;border:0;min-height:34px}.app-topbar .app-profile .app-topbar-user{display:none}.app-topbar .app-profile .app-avatar{width:32px;height:32px;flex-basis:32px}.app-topbar-account{gap:4px}.app-topbar .app-topbar-brand{width:min(150px,100%)}.app-topbar .app-topbar-brand img{max-width:100%!important}}
 @media(max-width:420px){.app-topbar .app-theme-select{width:72px}.app-topbar .app-topbar-brand{width:min(115px,100%)}.app-topbar .app-topbar-brand img{width:115px!important}}
+
+
+/* Menú lateral independiente: conservar su posición sin desplazar el contenido. */
+@media(min-width:651px){
+ .sidebar{
+  height:calc(100vh - var(--app-nav-header-height,76px));
+  height:calc(100dvh - var(--app-nav-header-height,76px));
+  min-height:0;
+  overflow-y:auto;
+  overflow-x:hidden;
+  overscroll-behavior-y:contain;
+  overflow-anchor:none;
+  scroll-behavior:auto;
+ }
+ .sidebar .nav-item,.sidebar .nav-heading,.sidebar .nav-divider,.sidebar .desktop-menu-toggle{flex-shrink:0}
+}
