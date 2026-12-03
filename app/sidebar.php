@@ -29,6 +29,7 @@ function render_sidebar(string $active): void {
         ],
         'HERRAMIENTAS' => [
             ['estadisticas','estadisticas.php','📊','Estadísticas'],
+            ['calendario','calendario.php','📅','Calendario y avisos'],
         ],
     ];
     $bottom = [];
