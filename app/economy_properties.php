@@ -88,3 +88,18 @@ function economy_property_totals(array $scope,string $from,string $to,int $locat
     uasort($groups,static fn($a,$b)=>strcmp($a['property']['label'],$b['property']['label'])?:($a['property']['contract']<=>$b['property']['contract']));
     return $groups;
 }
+
+/** Consolidar contratos de una misma unidad o ubicación sin sumar dos veces los ingresos. */
+function economy_property_rollup(array $groups,string $level,array $labels=[]): array {
+    if(!in_array($level,['location','unit'],true))throw new LogicException('Agrupación no válida.');
+    $out=[];
+    foreach($groups as $g){
+        $p=$g['property'];$id=(int)$p[$level];
+        if(!isset($out[$id]))$out[$id]=['id'=>$id,'label'=>$id?($labels[$id]??$p['label']):'Sin inmueble confirmado','totals'=>economy_empty_totals(),'incomes'=>[],'provisional'=>false];
+        foreach($out[$id]['totals'] as $k=>$v)$out[$id]['totals'][$k]+=$g['totals'][$k];
+        foreach($g['incomes'] as $i)$out[$id]['incomes'][]=$i;
+        if($p['kind']!=='contract'||$g['totals']['review'])$out[$id]['provisional']=true;
+    }
+    uasort($out,static fn($a,$b)=>strcmp($a['label'],$b['label']));
+    return $out;
+}

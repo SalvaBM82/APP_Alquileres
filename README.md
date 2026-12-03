@@ -91,3 +91,7 @@ El resumen económico distingue ingresos ordinarios por fecha de cobro (incluido
 
 ### Informes por inmueble y contrato
 Resumen, Estadísticas y matriz anual de Control de cobros atribuyen cargos y fianzas vinculados a la unidad del contrato. Los ingresos ordinarios se reparten por sus aplicaciones a cargos, sin duplicar transferencias; los importes sin asignar de inquilinos con contratos se conservan en Sin inmueble confirmado. Para inquilinos sin contratos se usa provisionalmente la ficha. Estadísticas permite filtrar por ubicación, unidad y contrato y muestra ingresos menos gastos registrados como resultado orientativo (no beneficio fiscal ni caja neta). La conciliación individual mantiene el historial completo para permitir pagos de varios contratos. Los listados antiguos de cargos/ingresos/fianzas, la vista histórica de estadísticas y los PDF antiguos mantienen sus filtros de ficha; no deben usarse como informes contractuales. No requiere migración ni cambia registros.
+
+La comparativa de Estadísticas consolida contratos por ubicación y unidad, con acceso al detalle por contrato. Las tres agrupaciones describen los mismos movimientos, sin duplicar importes dentro de una agrupación.
+
+Prueba aislada de agregación (sin DB): `php scripts/test_economy_properties.php`. La atribución real necesita pruebas de integración con MySQL/MariaDB.
