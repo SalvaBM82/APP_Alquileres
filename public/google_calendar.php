@@ -1,8 +1,13 @@
 <?php
-require __DIR__.'/../app/bootstrap.php';require_login();require_once __DIR__.'/../app/google_calendar.php';
+require __DIR__.'/../app/bootstrap.php';require_login();require_once __DIR__.'/../app/google_calendar_setup.php';
 if(!management_can_edit()){http_response_code(403);exit('Sin permiso.');}
 $uid=management_actor();
 try{
+ if($_SERVER['REQUEST_METHOD']==='POST'){
+  verify_csrf();
+  if(($_POST['action']??'')==='prepare'){gc_prepare_schema($pdo);management_redirect('calendario.php?tab=google','Base de datos preparada.');}
+  if(($_POST['action']??'')==='configure'){gc_store_config($pdo,$_POST);management_redirect('calendario.php?tab=google','Configuración guardada. Ya puedes conectar tu cuenta si las extensiones PHP están activas.');}
+ }
  if(!gc_ready($pdo)||!gc_configured())throw new RuntimeException('Google Calendar todavía no está configurado.');
  $cfg=gc_config();
  if(isset($_GET['code'])||isset($_GET['error'])){
