@@ -457,7 +457,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--blue)}
 @media(max-width:380px){.app-topbar .app-topbar-brand{width:125px}.app-topbar .app-topbar-brand img{width:125px!important}.app-theme-select{width:76px}.dashboard-kpis{grid-template-columns:1fr}}
 /* Apariencia oscura, elegida localmente; no altera la identidad guardada en SQL. */
 html[data-app-theme="dark"]{color-scheme:dark;--ink:#e7edf7;--muted:#a9b7cb;--line:#344155;--bg:#111827;--surface:#1b2638;--surface-soft:#222f43;--accent:#a9c8ff;--accent-soft:#293d5d;--green:#77dda8;--red:#ff9da5;--warning:#f8ce81;--shadow-soft:none;--shadow-hover:0 4px 16px #0003}
-html[data-app-theme="dark"] .app-topbar-brand img{background:#fff;border-radius:6px;padding:3px 6px;object-position:left center}
+html[data-app-theme="dark"] .app-topbar-brand img{background:#fff;border-radius:6px;object-position:left center}
 html[data-app-theme="dark"] .app-topbar-user strong{color:var(--ink)}
 html[data-app-theme="dark"] .btn.danger{background:#492b37;border-color:#70404d;color:var(--red)}
 html[data-app-theme="dark"] .tone-positive .kpi-icon{background:#204336}
@@ -483,3 +483,19 @@ html[data-app-theme="dark"] .economy-bar-cash{background:#50c990}
 html[data-app-theme="dark"] .economy-bar-due{background:#88b2ff}
 html[data-app-theme="dark"] .economy-bar-applied{background:#6f94da}
 @media print{html[data-app-theme="dark"]{color-scheme:light;--ink:#17243a;--muted:#58677c;--surface:#fff;--surface-soft:#f7f9fc;--bg:#fff;--line:#dde5ef;--accent:var(--blue)}.sidebar,.app-topbar{display:none!important}.layout{display:block!important}.content{max-width:none;padding:0}}
+
+
+/* Iconos en acciones y confirmaciones de guardado: conservar etiquetas accesibles. */
+.content .btn .app-icon{width:16px;height:16px}
+.content td .btn .app-icon{width:14px;height:14px}
+.app-toast-stack{position:fixed;right:20px;bottom:20px;z-index:1200;display:grid;gap:8px;width:min(420px,calc(100vw - 40px));max-height:45dvh;overflow:auto;pointer-events:none}
+.app-toast-stack .app-toast{pointer-events:auto;position:relative;margin:0;padding:14px 45px 14px 15px;box-shadow:0 6px 24px #0002;overflow-wrap:anywhere;border-radius:12px}
+.app-toast-close{position:absolute;right:6px;top:6px;display:grid;place-items:center;min-height:32px;width:32px;padding:4px;background:transparent;color:inherit;border:0;border-radius:7px;cursor:pointer}
+.app-toast-close:hover{background:#0000000c}
+.app-toast-close .app-icon{width:17px;height:17px}
+@media(max-width:650px){.app-toast-stack{right:12px;bottom:12px;width:calc(100vw - 24px)}}
+@media print{.app-toast-stack{display:none!important}}
+/* Mantener foco visible también en superficies oscuras. */
+html[data-app-theme="dark"] :is(a,button,input,select,textarea):focus-visible{outline:2px solid #a9c8ff;outline-offset:2px}
+html[data-app-theme="dark"] .charge-list-toolbar select{background:var(--surface);color:var(--ink);border-color:var(--line)}
+html[data-app-theme="dark"] .ec-actions select{background:var(--surface);color:var(--ink)}

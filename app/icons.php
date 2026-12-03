@@ -35,6 +35,9 @@ function app_icon(string $name): string {
       'edit'=>'<path d="m14 5 5 5M4 20l5-1L21 7l-4-4L5 15Z"/>',
       'search'=>'<circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/>',
       'close'=>'<path d="m6 6 12 12M18 6 6 18"/>',
+      'save'=>'<path d="M4 3h13l4 4v14H3V3Zm3 0v7h10V3M7 21v-7h10v7"/>',
+      'trash'=>'<path d="M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7"/>',
+      'eye'=>'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
     ];
     return '<svg class="app-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'.($paths[$name]??$paths['contratos']).'</svg>';
 }

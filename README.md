@@ -124,3 +124,5 @@ Todas las páginas autenticadas utilizan `app/topbar.php` y el estilo común de 
 
 ### Interfaz visual
 La cabecera y el menú utilizan iconos SVG locales (`app/icons.php`), estilos compartidos, navegación plegable en escritorio y acceso a avisos. La apariencia clara/oscura/automática y el plegado se guardan en localStorage del navegador; no se modifican datos ni configuración de identidad. Las pestañas principales, de copias, de cobros y de ficha utilizan el mismo estilo. El dashboard conserva todas las categorías e importes en un gráfico compacto. No hay CDN, dependencias externas ni migraciones SQL.
+
+Las acciones habituales incorporan iconos junto a sus etiquetas mediante mejora progresiva; las confirmaciones puntuales con role=status se muestran como avisos flotantes descartables. Los errores y avisos económicos persistentes mantienen su posición. Sin JavaScript se conservan etiquetas y mensajes en línea.

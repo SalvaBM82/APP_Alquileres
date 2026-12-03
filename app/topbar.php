@@ -64,6 +64,27 @@ function render_topbar(string $page='dashboard'): void {
     (()=>{const location=document.getElementById('global_location'),tenant=document.getElementById('global_tenant');
     location.addEventListener('change',()=>{tenant.value='0';location.form.submit();});
     tenant.addEventListener('change',()=>tenant.form.submit());})();
+    // Añadir iconos únicamente a etiquetas conocidas; nunca modifica nombres, valores o acciones de formulario.
+    document.addEventListener('DOMContentLoaded',()=>{
+        const icons=<?=json_encode(array_map('app_icon',array_combine(['plus','download','edit','search','close','save','trash','eye','check'],['plus','download','edit','search','close','save','trash','eye','check'])),JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT)?>;
+        const labels={'Editar':'edit','Descargar':'download','Exportar Excel':'download','PDF':'download','Guardar':'save','Guardar documento':'save','Guardar configuración':'save','Consultar':'search','Filtrar':'search','Cerrar':'close','Cancelar':'close','Eliminar':'trash','Ver cambios':'eye','Ver detalle':'eye','Aplicar':'check','Crear copia ahora':'plus','Nuevo usuario':'plus'};
+        for(const button of document.querySelectorAll('.content a.btn,.content button.btn')){
+            if(button.querySelector('svg,img,.app-icon')||button.closest('.app-tabs'))continue;
+            const label=button.textContent.trim();
+            const key=Object.prototype.hasOwnProperty.call(labels,label)?labels[label]:(/^[+＋]\s/.test(label)?'plus':null);
+            if(key)button.insertAdjacentHTML('afterbegin',icons[key]);
+        }
+        // Confirmaciones puntuales, no avisos persistentes ni errores de validación.
+        const statuses=Array.from(document.querySelectorAll('.content .notice[role="status"]:not(.error)')).filter(el=>!el.closest('dialog,.modal-backdrop'));
+        if(statuses.length){
+            const stack=document.createElement('div');stack.className='app-toast-stack';document.body.append(stack);
+            for(const status of statuses){
+                const close=document.createElement('button');close.type='button';close.className='app-toast-close';close.setAttribute('aria-label','Cerrar aviso');close.innerHTML=icons.close;
+                close.addEventListener('click',()=>{status.remove();if(!stack.children.length)stack.remove();});
+                status.classList.add('app-toast');status.prepend(close);stack.append(status);
+            }
+        }
+    });
     </script>
     <?php
 }
