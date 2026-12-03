@@ -1,2 +1,5 @@
 /backups/*
 !/backups/.htaccess
+
+/config/backup-cloud.local.php
+/config/rclone.conf

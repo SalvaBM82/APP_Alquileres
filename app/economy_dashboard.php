@@ -9,7 +9,12 @@ $control=economy_control_url($globalTenant,$globalLocation,$period);
 $historicControl=economy_control_url($globalTenant,$globalLocation,$period!==''?substr($period,0,4).'-01':'');
 $historicControl=preg_replace('/mes=1$/','mes=0',$historicControl);
 $olderLink='estadisticas.php?'.http_build_query(['ubicacion_id'=>$globalLocation,'inquilino_id'=>$globalTenant,'desde_mes'=>min(array_key_first($data['periods'])??$previous,$previous),'hasta_mes'=>$previous]);
-$depositOpen=0;$depositCalculated=0;$refundPending=0;$refundUnknown=0;
+$depositOpen=0;$depositCalculated=0;
+if((current_user()['rol']??'')==='ADMIN'){
+ require_once __DIR__.'/backup_service.php';
+ try{$backupAlert=backup_state();}catch(Throwable $ex){$backupAlert=['status'=>'ERROR','message'=>'No se puede leer el estado de las copias.'];}
+ if(($backupAlert['status']??'')==='ERROR'):?><div class="notice error">Última operación de copias con error. <a href="backup.php">Revisar copias de seguridad</a>.</div><?php endif;
+}$refundPending=0;$refundUnknown=0;
 if(contract_economy_ready($pdo)){
  $depositIds=array_fill_keys(array_column($data['deposits'],'id'),true);
  foreach(contract_refund_rows($pdo) as $f){if(!isset($depositIds[$f['id']]))continue;if((int)$f['verificada'])$refundPending+=max(0,economy_cents($f['a_devolver'])-economy_cents($f['devuelto']));elseif(economy_cents($f['a_devolver'])>0)$refundUnknown++;}

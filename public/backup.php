@@ -1,62 +1,64 @@
 <?php
-require __DIR__ . '/../app/bootstrap.php'; require_admin(); require_once __DIR__ . '/../app/recurring_charges.php'; $user=current_user(); if($_SERVER['REQUEST_METHOD']!=='POST')sync_recurring_charges($pdo);
-$dir=__DIR__.'/../backups';if(!is_dir($dir))mkdir($dir,0750,true);
-function dbcli(): ?string {
- $candidates=array_merge(glob('C:/wamp64/bin/mysql/mysql*/bin/mysql.exe')?:[],glob('C:/wamp64/bin/mariadb/mariadb*/bin/mariadb.exe')?:[],glob('C:/wamp64/bin/mariadb/mariadb*/bin/mysql.exe')?:[]);
- foreach($candidates as $f)if(is_file($f))return $f;
- $which=trim((string)@shell_exec('where mysql.exe 2>NUL'));if($which!=='')return trim(explode("\n",$which)[0]);
- return null;
-}
-function live_database_target(PDO $pdo): array {
- $row=$pdo->query('SELECT DATABASE() AS db, @@port AS port')->fetch(PDO::FETCH_ASSOC);
- if(!$row||empty($row['db']))throw new RuntimeException('No se pudo identificar la base de datos activa de la aplicación.');
- return ['db'=>(string)$row['db'],'port'=>(int)$row['port']];
-}
-function run_sql_cli(string $file): void {
- global $pdo;
- $cfg=require __DIR__.'/../config/config.php';$target=live_database_target($pdo);$bin=dbcli();if(!$bin)throw new RuntimeException('No se encuentra mysql.exe/mariadb.exe. Comprueba la instalación de WAMP.');
- $cmd=[$bin,'--protocol=TCP','--host='.$cfg['db_host'],'--port='.$target['port'],'--user='.$cfg['db_user'],'--default-character-set=utf8mb4'];
- if($cfg['db_pass']!=='')$cmd[]='--password='.$cfg['db_pass'];
- $cmd[]=$target['db'];
- $pipes=[];$proc=proc_open($cmd,[['pipe','r'],['pipe','w'],['pipe','w']],$pipes);
- if(!is_resource($proc))throw new RuntimeException('No se pudo iniciar el cliente de base de datos.');
- $fh=fopen($file,'rb');if(!$fh){fclose($pipes[0]);throw new RuntimeException('No se puede leer el archivo SQL.');}
- while(!feof($fh)){ $chunk=fread($fh,8192);if($chunk===false)break;fwrite($pipes[0],$chunk); }
- fclose($fh);fclose($pipes[0]);$out=stream_get_contents($pipes[1]);fclose($pipes[1]);$err=stream_get_contents($pipes[2]);fclose($pipes[2]);$code=proc_close($proc);
- if($code!==0)throw new RuntimeException('El cliente SQL devolvió un error. Revisa el archivo SQL y los datos de conexión. '.$err);
-}
-$msg='';$err='';
-if($_SERVER['REQUEST_METHOD']==='POST'){verify_csrf();$action=$_POST['action']??'';
+require __DIR__.'/../app/bootstrap.php';require_admin();require_once __DIR__.'/../app/backup_service.php';
+$msg='';$err='';$remoteRows=null;$settings=backup_settings();
+if($_SERVER['REQUEST_METHOD']==='POST'){
+ verify_csrf();$action=$_POST['action']??'';
  try{
-  if($action==='create'){
-   global $pdo;
-   $cfg=require __DIR__.'/../config/config.php';$target=live_database_target($pdo);$bin=dbcli();if(!$bin)throw new RuntimeException('No se encuentra mysql.exe/mariadb.exe en WAMP.');
-   // Priorizar el volcado nativo de MariaDB cuando esté disponible; evitar incompatibilidades de MySQL 8 con MariaDB.
-   $dump=null;$dumpIsMariaDb=false;
-   foreach(array_merge(glob('C:/wamp64/bin/mariadb/mariadb*/bin/mariadb-dump.exe')?:[],glob('C:/wamp64/bin/mariadb/mariadb*/bin/mysqldump.exe')?:[],glob('C:/wamp64/bin/mysql/mysql*/bin/mysqldump.exe')?:[]) as $f){
-    if(is_file($f)){$dump=$f;$dumpIsMariaDb=(stripos(basename($f),'mariadb-dump')!==false||strpos($f,'/mariadb/')!==false||strpos($f,'\\\\mariadb\\\\')!==false);break;}
-   }
-   if(!$dump)throw new RuntimeException('No se encuentra mysqldump.exe/mariadb-dump.exe en WAMP.');
-   $name='backup_'.date('Y-m-d_H-i-s').'.sql';$path=$dir.'/'.$name;$cmd=[$dump,'--protocol=TCP','--host='.$cfg['db_host'],'--port='.$target['port'],'--user='.$cfg['db_user'],'--default-character-set=utf8mb4'];
-   // MySQL 8 consulta COLUMN_STATISTICS por defecto; MariaDB no dispone de esa tabla.
-   if(!$dumpIsMariaDb)$cmd[]='--column-statistics=0';
-   if($cfg['db_pass']!=='')$cmd[]='--password='.$cfg['db_pass'];$cmd[]=$target['db'];
-   $pipes=[];$proc=proc_open($cmd,[['pipe','r'],['file',$path,'w'],['pipe','w']],$pipes);if(!is_resource($proc))throw new RuntimeException('No se pudo iniciar mysqldump.');fclose($pipes[0]);$errDump=stream_get_contents($pipes[2]);fclose($pipes[2]);$code=proc_close($proc);
-   if($code!==0||!is_file($path)||filesize($path)<50){@unlink($path);throw new RuntimeException('No se pudo crear la copia SQL. '.$errDump);}$msg='Copia creada: '.$name;
-  }elseif($action==='delete'){
-   $name=basename($_POST['name']??'');if(!preg_match('/^(backup|uploaded)_[0-9-]+_[0-9-]+\.sql$/',$name)||!is_file($dir.'/'.$name))throw new RuntimeException('Copia no válida.');unlink($dir.'/'.$name);$msg='Copia eliminada.';
-  }elseif($action==='restore'){
-   $name=basename($_POST['name']??'');if(!preg_match('/^(backup|uploaded)_[0-9-]+_[0-9-]+\.sql$/',$name)||!is_file($dir.'/'.$name))throw new RuntimeException('Selecciona una copia válida.');
-   if(($_POST['confirmacion']??'')!=='RESTAURAR')throw new RuntimeException('Escribe RESTAURAR para confirmar. Antes de continuar, descarga una copia del estado actual.');
-   run_sql_cli($dir.'/'.$name);$msg='Restauración terminada. Cierra sesión y vuelve a entrar si fuese necesario.';
-  }elseif($action==='upload_restore'){
-   if(empty($_FILES['sqlfile']['tmp_name'])||($_FILES['sqlfile']['error']??1)!==UPLOAD_ERR_OK)throw new RuntimeException('Selecciona un archivo SQL válido.');
-   if((int)$_FILES['sqlfile']['size']>20*1024*1024)throw new RuntimeException('El archivo supera el límite de 20 MB.');
-   $tmp=file_get_contents($_FILES['sqlfile']['tmp_name']);if($tmp===false||stripos($tmp,'<html')!==false||strpos($tmp,';')===false)throw new RuntimeException('El archivo no parece un volcado SQL válido.');
-   $name='uploaded_'.date('Y-m-d_H-i-s').'.sql';$path=$dir.'/'.$name;if(!move_uploaded_file($_FILES['sqlfile']['tmp_name'],$path))throw new RuntimeException('No se pudo guardar el archivo SQL.');
-   if(($_POST['confirmacion']??'')!=='RESTAURAR'){$msg='Archivo guardado como '.$name.'. Para restaurarlo, escribe RESTAURAR en su fila y pulsa Restaurar.';}else{run_sql_cli($path);$msg='Archivo SQL restaurado correctamente.';}
-  }
- }catch(Throwable $e){$err=$e->getMessage();}
+  backup_lock(function()use($pdo,$action,&$msg,&$remoteRows,&$settings){
+   if($action==='save'){
+    $hours=(int)($_POST['hours']??0);$local=(int)($_POST['keep_local']??7);$remote=(int)($_POST['keep_remote']??30);
+    if(!in_array($hours,[0,4,8,12,24,168],true)||$local<1||$local>365||$remote<$local||$remote>365)throw new RuntimeException('Revisa frecuencia y retención: las copias remotas deben ser al menos tantas como las locales.');
+    $enabled=isset($_POST['enabled']);if($enabled)backup_cloud_test(backup_cloud_checked());
+    $settings=['enabled'=>$enabled,'hours'=>$hours,'keep_local'=>$local,'keep_remote'=>$remote,'prune'=>isset($_POST['prune'])&&$enabled];
+    backup_write_json('.cloud-settings.json',$settings);$msg='Preferencias guardadas.';
+   }elseif($action==='create')$msg=backup_job($pdo);
+   elseif($action==='test'){$c=backup_cloud_checked();backup_cloud_test($c);$msg='Conexión al remoto cifrado correcta (creación/listado de carpeta).';}
+   elseif($action==='list'){$remoteRows=backup_cloud_list(backup_cloud_checked());$msg='Listado remoto actualizado.';}
+   elseif($action==='send'){
+    $path=backup_existing((string)($_POST['name']??''));$name=backup_cloud_upload(backup_cloud_checked(),$path);$msg='Copia remota subida y verificada: '.$name;backup_event('OK','Subida manual verificada: '.basename($path));
+   }elseif($action==='fetch'){
+    $name=backup_cloud_fetch(backup_cloud_checked(),(string)($_POST['name']??''));$msg='Copia recuperada y verificada: '.$name.'. Está guardada localmente, todavía no restaurada.';backup_event('OK','Recuperación verificada: '.$name);
+   }elseif($action==='remote_delete'){
+    if(($_POST['confirmacion']??'')!=='BORRAR')throw new RuntimeException('Escribe BORRAR para eliminar de la nube.');
+    $c=backup_cloud_checked();$name=(string)($_POST['name']??'');backup_rclone($c,['deletefile',backup_cloud_path($c,$name)]);$remoteRows=backup_cloud_list($c);$msg='Copia remota eliminada. No se ha borrado ningún archivo local.';
+   }elseif($action==='delete'){
+    $path=backup_existing((string)($_POST['name']??''));if(!unlink($path))throw new RuntimeException('No se pudo eliminar la copia.');@unlink($path.'.receipt.json');$msg='Copia local eliminada. La copia remota no cambia.';
+   }elseif($action==='restore'){
+    if(($_POST['confirmacion']??'')!=='RESTAURAR')throw new RuntimeException('Escribe RESTAURAR para confirmar.');
+    $prior=backup_restore($pdo,backup_existing((string)($_POST['name']??'')));$msg='Restauración terminada. Copia previa conservada: '.$prior;
+   }elseif($action==='upload_restore'){
+    $f=$_FILES['sqlfile']??[];if(($f['error']??1)!==UPLOAD_ERR_OK||!is_uploaded_file($f['tmp_name'])||(int)$f['size']>20*1024*1024)throw new RuntimeException('Selecciona un SQL válido de hasta 20 MB.');
+    if(strtolower(pathinfo($f['name'],PATHINFO_EXTENSION))!=='sql')throw new RuntimeException('Selecciona un archivo .sql.');
+    $sample=file_get_contents($f['tmp_name'],false,null,0,8192);if(!$sample||stripos($sample,'<html')!==false)throw new RuntimeException('El archivo no parece SQL.');
+    $path=backup_new_path('uploaded');if(!move_uploaded_file($f['tmp_name'],$path))throw new RuntimeException('No se pudo guardar el archivo.');
+    $msg='Archivo guardado: '.basename($path).'. Comprueba su contenido antes de restaurar desde el listado.';
+   }else throw new RuntimeException('Operación no válida.');
+  });
+ }catch(Throwable $ex){$err=$ex->getMessage();if($action!=='create'){try{backup_lock(fn()=>backup_event('ERROR','Operación de copias: '.$err));}catch(Throwable $ignored){}}}
 }
-$files=glob($dir.'/*.sql')?:[];usort($files,fn($a,$b)=>filemtime($b)<=>filemtime($a));
-?><!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title><?=e(app_setting('titulo_web','APP Alquileres · Gestión de propiedades'))?> · Copias de seguridad</title><link rel="icon" type="image/svg+xml" href="assets/favicon.svg"><link rel="stylesheet" href="assets/app.css"><style>:root{--blue:<?=e(app_setting('color_principal','#2859a6'))?>}</style></head><body><header class="topbar"><a class="brand" href="index.php"><img src="<?=e(app_setting('logo_url','assets/logo.svg'))?>" alt="<?=e(app_setting('nombre_app','APP Alquileres'))?>" style="width:210px;max-width:30vw;height:auto"><span><small>Copias de seguridad</small></span></a><a class="btn outline" href="index.php">Volver</a></header><div class="layout"><?php require_once __DIR__.'/../app/sidebar.php'; render_sidebar('configuracion'); ?><main class="content"><h1>Copias de seguridad</h1><p class="muted">Incluye ubicaciones, unidades, inquilinos, cargos, ingresos, fianzas y usuarios. Solo accesible para administradores.</p><?php if($msg):?><div class="notice"><?=e($msg)?></div><?php endif;?><?php if($err):?><div class="notice error"><?=e($err)?></div><?php endif;?><section class="panel"><h3>Crear copia en el servidor</h3><p>Genera un volcado SQL en la carpeta privada backups del proyecto.</p><form method="post"><input type="hidden" name="csrf" value="<?=e(csrf_token())?>"><input type="hidden" name="action" value="create"><button class="btn primary">Crear copia ahora</button></form></section><section class="panel"><h3>Subir SQL y restaurar</h3><p>Restaurar puede sobrescribir datos. Haz primero una copia de seguridad actual.</p><form method="post" enctype="multipart/form-data" class="form-grid"><input type="hidden" name="csrf" value="<?=e(csrf_token())?>"><input type="hidden" name="action" value="upload_restore"><div class="full"><label>Archivo .sql (máximo 20 MB)</label><input type="file" name="sqlfile" accept=".sql" required></div><div><label>Confirmación (escribe RESTAURAR)</label><input name="confirmacion" placeholder="RESTAURAR"></div><div class="full"><button class="btn outline" onclick="return confirm('La restauración puede sobrescribir datos. ¿Continuar?')">Subir y restaurar SQL</button></div></form></section><section class="panel"><h3>Copias guardadas</h3><div class="table-wrap"><table><tr><th>Archivo</th><th>Fecha</th><th>Tamaño</th><th>Acciones</th></tr><?php foreach($files as $f):?><tr><td><?=e(basename($f))?></td><td><?=date('d/m/Y H:i',filemtime($f))?></td><td><?=number_format(filesize($f)/1024,1,',','.')?> KB</td><td><div class="actions"><a class="btn outline" href="download_backup.php?name=<?=rawurlencode(basename($f))?>">Descargar</a><form method="post" class="actions"><input type="hidden" name="csrf" value="<?=e(csrf_token())?>"><input type="hidden" name="action" value="restore"><input type="hidden" name="name" value="<?=e(basename($f))?>"><input name="confirmacion" placeholder="Escribe RESTAURAR" required><button class="btn primary" onclick="return confirm('¿Restaurar esta copia? Los datos actuales pueden cambiar.')">Restaurar</button></form><form method="post" onsubmit="return confirm('¿Eliminar esta copia?')"><input type="hidden" name="csrf" value="<?=e(csrf_token())?>"><input type="hidden" name="action" value="delete"><input type="hidden" name="name" value="<?=e(basename($f))?>"><button class="btn danger">Borrar</button></form></div></td></tr><?php endforeach;?><?php if(!$files):?><tr><td colspan="4" class="empty">Todavía no hay copias guardadas.</td></tr><?php endif;?></table></div><p class="muted">Si la copia contiene instrucciones para otra base de datos, comprueba el archivo antes de restaurar.</p><a class="btn outline" href="http://localhost/phpmyadmin/" target="_blank" rel="noopener">Abrir phpMyAdmin</a></section></main></div></body></html>
+$state=backup_state();$files=array_values(array_filter(glob(backup_dir().'/*.sql')?:[],fn($f)=>backup_local_name(basename($f))&&!is_link($f)));usort($files,fn($a,$b)=>filemtime($b)<=>filemtime($a));
+$configured=is_file(__DIR__.'/../config/backup-cloud.local.php');
+$logPath=backup_dir().'/.cloud-history.log';$history=is_file($logPath)?array_slice(file($logPath,FILE_IGNORE_NEW_LINES)?:[],-15):[];
+?><!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Copias de seguridad · <?=e(app_setting('nombre_app','APP Alquileres'))?></title><link rel="icon" href="assets/favicon.svg"><link rel="stylesheet" href="assets/app.css"><style>:root{--blue:<?=e(app_setting('color_principal','#2859a6'))?>}.backup-name{overflow-wrap:anywhere;max-width:460px}.backup-log{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}.backup-check{width:auto!important}</style></head>
+<body><header class="topbar"><a class="brand" href="index.php"><img src="<?=e(app_setting('logo_url','assets/logo.svg'))?>" alt="APP Alquileres" style="width:220px;max-width:45vw"></a><a class="btn outline" href="configuracion.php">Configuración</a></header><div class="layout"><?php require_once __DIR__.'/../app/sidebar.php';render_sidebar('configuracion');?><main class="content">
+<div class="page-head"><div><h1>Centro de copias de seguridad</h1><p class="muted">Base de datos completa: contratos, cobros, fianzas y demás tablas. Acceso solo ADMIN.</p></div><form method="post"><input type="hidden" name="csrf" value="<?=e(csrf_token())?>"><button class="btn primary" name="action" value="create">Crear copia ahora</button></form></div>
+<?php if($msg):?><div class="notice" role="status"><?=e($msg)?></div><?php endif;?><?php if($err):?><div class="notice error" role="alert"><?=e($err)?></div><?php endif;?>
+<div class="kpis"><div class="kpi"><span>Copias locales</span><strong><?=count($files)?></strong></div><div class="kpi"><span>Almacenamiento remoto</span><strong><?=$settings['enabled']?'Activado':'Desactivado'?></strong></div><div class="kpi"><span>Frecuencia configurada</span><strong><?=$settings['hours']?(int)$settings['hours'].' h':'Manual'?></strong></div><div class="kpi"><span>Última operación</span><strong><?=e($state['status']??'Sin registros')?></strong><small><?=e($state['at']??'')?></small></div></div>
+<?php if(isset($state['message'])):?><p class="muted"><?=e($state['message'])?></p><?php endif;?>
+<section class="panel"><div class="page-head"><h2>Configuración de nube y programación</h2><form method="post"><input type="hidden" name="csrf" value="<?=e(csrf_token())?>"><button name="action" value="test" class="btn outline">Probar conexión</button></form></div>
+<p class="muted">Google Drive, OneDrive, Dropbox, S3, WebDAV y otros proveedores mediante un remoto rclone de tipo crypt. <?=$configured?'Archivo de conexión encontrado; comprueba el acceso.':'Falta configurar config/backup-cloud.local.php.'?> El cifrado remoto es obligatorio. Las copias locales son SQL sin cifrar; protege el disco.</p>
+<form method="post" class="form-grid"><input type="hidden" name="csrf" value="<?=e(csrf_token())?>"><input type="hidden" name="action" value="save">
+<div class="full"><label><input class="backup-check" type="checkbox" name="enabled" <?=$settings['enabled']?'checked':''?>> Subir automáticamente las nuevas copias a la nube cifrada</label></div>
+<div><label>Frecuencia automática</label><select name="hours"><?php foreach([0=>'Solo manual',4=>'Cada 4 horas',8=>'Cada 8 horas',12=>'Cada 12 horas',24=>'Diaria',168=>'Semanal'] as $v=>$label):?><option value="<?=$v?>" <?=(int)$settings['hours']===$v?'selected':''?>><?=e($label)?></option><?php endforeach;?></select></div>
+<div><label>Copias locales verificadas a conservar</label><input type="number" name="keep_local" min="1" max="365" required value="<?=(int)$settings['keep_local']?>"></div><div><label>Copias remotas a conservar</label><input type="number" name="keep_remote" min="1" max="365" required value="<?=(int)$settings['keep_remote']?>"></div>
+<div class="full"><label><input class="backup-check" type="checkbox" name="prune" <?=$settings['prune']?'checked':''?>> Activar retención automática (elimina copias antiguas gestionadas)</label><small>Solo después de verificar una copia nueva. Las copias locales sin respaldo confirmado no se eliminan. La retención puede conservar más archivos por seguridad.</small></div>
+<div class="full"><button class="btn primary">Guardar configuración</button></div></form>
+<p class="muted">Para ejecutar sin abrir la aplicación, configura el Programador de tareas de Windows cada hora con PHP CLI y scripts/backup.php. La frecuencia elegida se comprueba en cada ejecución. El equipo y la base de datos deben estar disponibles. <a href="ayuda.php#backups">Instrucciones</a>.</p></section>
+<section class="panel"><div class="page-head"><h2>Copias locales</h2><small>Restaurar crea una copia local previa automáticamente.</small></div><div class="table-wrap"><table><thead><tr><th>Archivo</th><th>Fecha</th><th>Tamaño</th><th>Acciones</th></tr></thead><tbody>
+<?php foreach($files as $f):?><tr><td class="backup-name"><?=e(basename($f))?><?php if(is_file($f.'.receipt.json')):?><br><small>Subida verificada anteriormente (consulta la nube para confirmar que sigue allí).</small><?php endif;?></td><td><?=date('d/m/Y H:i',filemtime($f))?></td><td><?=number_format(filesize($f)/1024,1,',','.')?> KB</td><td><div class="actions"><a class="btn outline" href="download_backup.php?name=<?=rawurlencode(basename($f))?>">Descargar</a>
+<?php foreach(['send'=>'Subir y verificar','delete'=>'Borrar local'] as $a=>$label):?><form method="post" <?=$a==='delete'?'onsubmit="return confirm(\'¿Eliminar solo la copia local?\')"':''?>><input type="hidden" name="csrf" value="<?=e(csrf_token())?>"><input type="hidden" name="name" value="<?=e(basename($f))?>"><button class="btn <?=$a==='delete'?'danger':'outline'?>" name="action" value="<?=$a?>"><?=e($label)?></button></form><?php endforeach;?>
+<form method="post" class="actions" onsubmit="return confirm('¿Restaurar esta copia? Se creará un respaldo previo, pero los datos actuales pueden cambiar.')"><input type="hidden" name="csrf" value="<?=e(csrf_token())?>"><input type="hidden" name="name" value="<?=e(basename($f))?>"><input name="confirmacion" placeholder="RESTAURAR" required><button class="btn primary" name="action" value="restore">Restaurar</button></form></div></td></tr><?php endforeach;?><?php if(!$files):?><tr><td colspan="4">No hay copias locales.</td></tr><?php endif;?></tbody></table></div></section>
+<section class="panel"><div class="page-head"><h2>Copias en la nube</h2><form method="post"><input type="hidden" name="csrf" value="<?=e(csrf_token())?>"><button class="btn outline" name="action" value="list">Consultar / actualizar nube</button></form></div>
+<?php if($remoteRows===null):?><p class="muted">Pulsa Consultar para ver el listado real del proveedor. No se muestran estados de nube supuestos.</p><?php else:?><div class="table-wrap"><table><thead><tr><th>Archivo</th><th>Tamaño comprimido</th><th>Acciones</th></tr></thead><tbody><?php foreach($remoteRows as $name=>$r):?><tr><td class="backup-name"><?=e($name)?></td><td><?=number_format((int)$r['Size']/1024,1,',','.')?> KB</td><td><div class="actions"><form method="post"><input type="hidden" name="csrf" value="<?=e(csrf_token())?>"><input type="hidden" name="name" value="<?=e($name)?>"><button class="btn primary" name="action" value="fetch">Recuperar copia local</button></form><form method="post" class="actions" onsubmit="return confirm('¿Eliminar exclusivamente esta copia remota?')"><input type="hidden" name="csrf" value="<?=e(csrf_token())?>"><input type="hidden" name="name" value="<?=e($name)?>"><input name="confirmacion" placeholder="BORRAR" required><button class="btn danger" name="action" value="remote_delete">Borrar nube</button></form></div></td></tr><?php endforeach;?><?php if(!$remoteRows):?><tr><td colspan="3">No hay copias de APP Alquileres en esta carpeta.</td></tr><?php endif;?></tbody></table></div><?php endif;?><p class="muted">Recuperar descarga, verifica y descomprime el archivo. Después puedes restaurarlo desde las copias locales con confirmación explícita.</p></section>
+<section class="panel"><h2>Importar SQL</h2><form method="post" enctype="multipart/form-data" class="form-grid"><input type="hidden" name="csrf" value="<?=e(csrf_token())?>"><input type="hidden" name="action" value="upload_restore"><div class="full"><label>Archivo SQL (máximo 20 MB)</label><input type="file" name="sqlfile" accept=".sql" required></div><div class="full"><button class="btn outline">Guardar copia local</button></div></form><p class="muted">Importar no restaura automáticamente. Usa solo archivos de confianza.</p></section>
+<section class="panel"><h2>Historial de operaciones</h2><pre class="backup-log"><?=e(implode("\n",array_reverse($history))?:'Todavía no hay operaciones registradas.')?></pre></section></main></div></body></html>
