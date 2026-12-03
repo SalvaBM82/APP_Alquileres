@@ -32,7 +32,8 @@ Aplicación independiente PHP + MySQL/MariaDB basada en el documento funcional *
 - LECTURA no puede realizar operaciones POST ni generar cargos recurrentes al navegar. La gestión de usuarios es exclusiva de ADMIN.
 - Se vuelve a comprobar el rol y estado de la cuenta en cada acceso autenticado. Las sesiones usan cookies HttpOnly, SameSite=Lax y Secure cuando hay HTTPS.
 - Apache 2.4: app, config y backups incluyen reglas para impedir acceso HTTP directo. Comprueba que AllowOverride permite aplicarlas; siempre que sea posible publica únicamente public/ como raíz web. No subas copias SQL a GitHub.
-- Los inquilinos inactivos sin fecha de salida no generan nuevos cargos. Registra la fecha de salida real para conservar la generación histórica hasta ese mes. No se generan cargos antes de la fecha de entrada y no se alteran movimientos existentes.
+- Los inquilinos inactivos sin fecha de salida no generan nuevos cargos. Registra la fecha de salida real para conservar la generación histórica hasta ese mes. La facturación se calcula por meses completos, incluyendo el mes de entrada y salida. Si falta la entrada de un inquilino activo, solo se generan cargos de plantillas explícitas correspondientes al mes actual; indica la fecha real para recuperar meses anteriores. No se alteran movimientos existentes.
+- Cargos recurrentes incluye «Generar cargos pendientes» para ADMIN/GESTOR y «Ver todos los cargos» para abrir la lista sin filtros previos.
 - La generación de cargos sigue ejecutándose con gestores y administradores. Esta actualización no modifica el esquema ni el criterio de contabilización de los saldos existentes.
 
 ## Importante

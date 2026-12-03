@@ -17,13 +17,22 @@ function sync_recurring_charges(PDO $pdo): int {
         if (!empty($template['inquilino_id'])) $byTenant[(int)$template['inquilino_id']][] = $template;
     }
 
-    $tenants = $pdo->query("SELECT id, unidad_id, fecha_entrada, fecha_salida, alquiler_mensual FROM inquilinos WHERE fecha_entrada IS NOT NULL AND fecha_entrada <= CURDATE() AND (estado='ACTIVO' OR fecha_salida IS NOT NULL) AND (fecha_salida IS NULL OR fecha_salida >= fecha_entrada)")->fetchAll(PDO::FETCH_ASSOC);
     $currentMonth = new DateTimeImmutable(date('Y-m-01'));
+    // La facturación se realiza por meses completos, no por días.
+    // Si falta la entrada, solo se permite generar plantillas explícitas
+    // del mes actual para inquilinos activos; no se inventa deuda histórica.
+    $tenantQ = $pdo->prepare("SELECT id, unidad_id, fecha_entrada, fecha_salida, alquiler_mensual FROM inquilinos
+        WHERE (estado='ACTIVO' OR (fecha_entrada IS NOT NULL AND fecha_salida IS NOT NULL))
+          AND (fecha_entrada IS NULL OR fecha_entrada <= ?)
+          AND (fecha_salida IS NULL OR fecha_entrada IS NULL OR fecha_salida >= fecha_entrada)
+          AND (fecha_entrada IS NOT NULL OR fecha_salida IS NULL OR fecha_salida >= ?)");
+    $tenantQ->execute([$currentMonth->modify('last day of this month')->format('Y-m-d'), $currentMonth->format('Y-m-d')]);
+    $tenants = $tenantQ->fetchAll(PDO::FETCH_ASSOC);
     $exists = $pdo->prepare("SELECT id FROM cargos WHERE inquilino_id=? AND tipo=? AND mes=? AND (LOWER(TRIM(concepto))=LOWER(TRIM(?)) OR (recurrente_id=? AND periodo_recurrente=?)) LIMIT 1");
     $existsRent = $pdo->prepare("SELECT id FROM cargos WHERE inquilino_id=? AND tipo='Alquiler' AND mes=? LIMIT 1");
     $rentConfiguredQ = $pdo->prepare("SELECT COUNT(*) FROM cargos_recurrentes WHERE tipo='Alquiler' AND (unidad_id=? OR inquilino_id=?)");
     $excluded = $pdo->prepare('SELECT id FROM cargos_recurrentes_exclusiones WHERE inquilino_id=? AND recurrente_id=? AND periodo_recurrente=? LIMIT 1');
-    $insert = $pdo->prepare("INSERT IGNORE INTO cargos(fecha,tipo,concepto,inquilino_id,importe,mes,pagado_por,recurrente_id,periodo_recurrente) VALUES(?,?,?,?,?,?,?,?,?)");
+    $insert = $pdo->prepare("INSERT INTO cargos(fecha,tipo,concepto,inquilino_id,importe,mes,pagado_por,recurrente_id,periodo_recurrente) VALUES(?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE id=id");
     $priceForMonth = $pdo->prepare('SELECT importe FROM cargos_recurrentes_precios WHERE recurrente_id=? AND fecha_efecto<=? ORDER BY fecha_efecto DESC,id DESC LIMIT 1');
     $created = 0;
 
@@ -48,7 +57,7 @@ function sync_recurring_charges(PDO $pdo): int {
         // el campo de alquiler mensual del inquilino sigue generando el alquiler.
         $rentConfiguredQ->execute([$unitId, $tenantId]);
         $hasRentConfiguration = (int)$rentConfiguredQ->fetchColumn() > 0;
-        if (!$hasRentConfiguration && (float)$tenant['alquiler_mensual'] > 0) {
+        if (!$hasRentConfiguration && !empty($tenant['fecha_entrada']) && (float)$tenant['alquiler_mensual'] > 0) {
             $effective[] = [
                 'id' => 0, 'tipo' => 'Alquiler', 'concepto' => 'Alquiler mensual',
                 'importe' => (float)$tenant['alquiler_mensual'], 'periodicidad' => 'MENSUAL',
@@ -57,7 +66,9 @@ function sync_recurring_charges(PDO $pdo): int {
             ];
         }
 
-        $tenantStart = new DateTimeImmutable(substr($tenant['fecha_entrada'], 0, 7).'-01');
+        $tenantStart = !empty($tenant['fecha_entrada'])
+            ? new DateTimeImmutable(substr($tenant['fecha_entrada'], 0, 7).'-01')
+            : $currentMonth;
         $limit = $currentMonth;
         if (!empty($tenant['fecha_salida'])) {
             $exitMonth = new DateTimeImmutable(substr($tenant['fecha_salida'], 0, 7).'-01');
