@@ -5,3 +5,5 @@
 /config/rclone.conf
 
 /config/backup-runtime.local.php
+
+/config/google-calendar.local.php
