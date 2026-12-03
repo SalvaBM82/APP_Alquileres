@@ -46,7 +46,7 @@ function calendar_events(PDO $pdo,string $from,string $to,int $tenant=0,int $loc
   if($end<$from||$start>$to){if(!$overdue||!$late)continue;}
   $clock=!empty($r['inicio_utc'])?calendar_local_instant($r['inicio_utc'])->format('H:i'):'';
   $detail=calendar_reminder_when($r).(!empty($r['ubicacion_evento'])?' · '.$r['ubicacion_evento']:'').(!empty($r['notas'])?' · '.$r['notas']:'');
-  $events[]=['date'=>$start<$from&&!($overdue&&$late)?$from:$start,'date_start'=>$start,'date_end'=>$end,'clock'=>$clock,'type'=>'RECORDATORIO','label'=>$r['titulo'],'detail'=>$detail,'url'=>'calendario.php?mes='.substr($start,0,7).'&tab=recordatorios#recordatorios','late'=>$late];
+  $events[]=['date'=>$start<$from&&!($overdue&&$late)?$from:$start,'date_start'=>$start,'date_end'=>$end,'clock'=>$clock,'type'=>'RECORDATORIO','reminder_id'=>(int)$r['id'],'label'=>$r['titulo'],'detail'=>$detail,'url'=>'calendario.php?mes='.substr($start,0,7).'&tab=recordatorios#recordatorios','late'=>$late];
  }
  usort($events,static fn($a,$b)=>strcmp($a['date'],$b['date'])?:strcmp($a['clock']??'',$b['clock']??'')?:strcmp($a['type'],$b['type'])?:strcmp($a['label'],$b['label']));return $events;
 }

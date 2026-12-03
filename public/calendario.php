@@ -42,9 +42,40 @@ $reminders=$pdo->query('SELECT * FROM recordatorios ORDER BY realizado,fecha,id'
 <?php render_app_tabs($tabs,$tab,'Calendario y avisos');?>
 <?php if(!$scheduleReady):?><section class="panel"><h2>Actualizar calendario</h2><p>Prepara los campos de horarios y ubicación. Los recordatorios anteriores se conservan; Google podrá recuperar sus horarios en la siguiente sincronización.</p><?php if((current_user()['rol']??'')==='ADMIN'):?><form method="post" class="actions"><?php management_csrf();?><button class="btn primary" name="action" value="prepare_schedule">Actualizar calendario</button></form><?php else:?><p class="muted">Un administrador debe realizar la actualización.</p><?php endif;?></section><?php endif;?>
 <?php if($tab!=='google'):?><span hidden data-gc-calendar-revision="<?=e($revision)?>" data-gc-refresh-url="<?=e('calendario.php?'.http_build_query(['mes'=>$month,'tab'=>$tab,'gc_revision'=>1]))?>"></span><?php endif;?>
-<?php if($tab!=='google'):?><section class="panel"><div class="page-head"><h2>Periodo de consulta</h2><div class="actions"><a class="btn outline" href="calendario.php?mes=<?=$first->modify('-1 month')->format('Y-m')?>&amp;tab=<?=e($tab)?>">←</a><form method="get" class="actions"><input type="hidden" name="tab" value="<?=e($tab)?>"><input type="month" name="mes" value="<?=e($month)?>" required><button class="btn outline">Consultar</button></form><a class="btn outline" href="calendario.php?mes=<?=$first->modify('+1 month')->format('Y-m')?>&amp;tab=<?=e($tab)?>">→</a><?php if($manage&&$scheduleReady):?><button type="button" class="btn primary" data-mgmt-open="reminder-0">Recordatorio</button><?php endif;?></div></div></section><?php endif;?><?php if($tab==='calendario'):?><section class="panel"><h2>Vencimientos</h2><style>.calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}.calendar-cell{min-height:84px;border:1px solid var(--line);border-radius:6px;padding:7px;overflow-wrap:anywhere}.calendar-cell.today{border:2px solid var(--blue)}.calendar-cell a{display:block;font-size:12px;background:#edf2f9;padding:4px;margin-top:3px;border-radius:4px}.calendar-cell a.late{color:var(--red)}@media(max-width:700px){.calendar-cell{min-height:44px;padding:3px}.calendar-cell a{font-size:0}.calendar-cell a:before{content:'•';font-size:14px}}</style>
-<div class="calendar-grid"><?php foreach(['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'] as $day):?><strong><?=e($day)?></strong><?php endforeach;for($i=1;$i<(int)$first->format('N');$i++):?><div></div><?php endfor;for($day=1;$day<=(int)$first->format('t');$day++):$date=$month.'-'.str_pad((string)$day,2,'0',STR_PAD_LEFT);?><div class="calendar-cell <?=$date===$today?'today':''?>"><strong><?=$day?></strong><?php foreach($byDay[$day]??[] as $r):?><a class="<?=$r['late']?'late':''?>" href="<?=e($r['url'])?>" title="<?=e($r['detail'])?>"><?=e(!empty($r['clock'])?$r['clock'].' '.$r['label']:$r['label'])?></a><?php endforeach;?></div><?php endfor;?></div><div class="mobile-calendar-agenda"><h3>Agenda del mes</h3><?php foreach($events as $r):?><a class="mobile-agenda-entry <?=$r['late']?'late':''?>" href="<?=e($r['url'])?>"><small><?=e($r['date'].(!empty($r['clock'])?' · '.$r['clock']:''))?></small><strong><?=e($r['label'])?></strong><small><?=e($r['detail'])?></small></a><?php endforeach;if(!$events):?><p class="muted">No hay acontecimientos en este mes.</p><?php endif;?></div><p class="muted mgmt-note">Los vencimientos económicos se calculan solo para cargos clasificados y vinculados a un contrato. Las aplicaciones actuales reducen el saldo; revisa ingresos sin asignar antes de considerar un impago confirmado. Los vencimientos de días 29–31 se ajustan al último día del mes.</p></section>
-<?php elseif($tab==='avisos'||$tab==='agenda'):$title=$tab==='avisos'?'Avisos anteriores pendientes':'Agenda del mes';$rows=$tab==='avisos'?$late:$events;?><section class="panel"><h2><?=e($title)?></h2><div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Aviso</th><th>Detalle</th></tr></thead><tbody><?php foreach($rows as $r):?><tr><td class="<?=$r['late']?'red':''?>"><?=e($r['date'])?></td><td><a href="<?=e($r['url'])?>"><?=e($r['label'])?></a></td><td><?=e($r['detail'])?></td></tr><?php endforeach;?><?php if(!$rows):?><tr><td colspan="3">No hay avisos.</td></tr><?php endif;?></tbody></table></div></section>
+<?php if($tab!=='google'):?><section class="panel"><div class="page-head"><h2>Periodo de consulta</h2><div class="actions"><a class="btn outline" href="calendario.php?mes=<?=$first->modify('-1 month')->format('Y-m')?>&amp;tab=<?=e($tab)?>">←</a><form method="get" class="actions"><input type="hidden" name="tab" value="<?=e($tab)?>"><input type="month" name="mes" value="<?=e($month)?>" required><button class="btn outline">Consultar</button></form><a class="btn outline" href="calendario.php?mes=<?=$first->modify('+1 month')->format('Y-m')?>&amp;tab=<?=e($tab)?>">→</a><?php if($manage&&$scheduleReady):?><button type="button" class="btn primary" data-calendar-new>Recordatorio</button><?php endif;?></div></div></section><?php endif;?><?php if($tab==='calendario'):?><section class="panel"><h2>Vencimientos y citas</h2>
+<?php if($manage&&$scheduleReady):?><p class="muted">Doble clic en un día para crear una cita. Pulsa sobre una cita para editarla. También puedes pulsar el número del día para añadir una.</p><?php endif;?>
+<style>
+.calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.calendar-cell{min-height:84px;border:1px solid var(--line);border-radius:6px;padding:7px;overflow-wrap:anywhere;min-width:0}
+.calendar-cell.today{border:2px solid var(--blue)}
+.calendar-cell[data-calendar-date]{cursor:pointer}
+.calendar-cell[data-calendar-date]:hover{border-color:var(--blue)}
+.calendar-grid .calendar-day-button{display:inline-block;width:auto;min-width:0;min-height:0;padding:2px 6px;margin:-2px -6px 1px;border:0;border-radius:4px;background:transparent;color:inherit;font:inherit;font-weight:700;line-height:1.4;cursor:pointer}
+.calendar-grid .calendar-day-button:hover{background:var(--line)}
+.calendar-cell .calendar-entry{display:block;width:100%;min-width:0;min-height:0;text-align:left;font:inherit;font-size:12px;line-height:1.4;background:var(--line);color:var(--ink);border:0;padding:4px;margin-top:3px;border-radius:4px;overflow-wrap:anywhere;white-space:normal;cursor:pointer}
+.calendar-cell .calendar-entry:hover{outline:1px solid var(--blue)}
+.calendar-cell .calendar-entry.late{color:var(--red)}
+button.mobile-agenda-entry{width:100%;text-align:left;color:inherit;font:inherit;cursor:pointer}
+@media(max-width:700px){.calendar-cell{min-height:44px;padding:3px}.calendar-cell .calendar-entry{font-size:0}.calendar-cell .calendar-entry:before{content:'•';font-size:14px}}
+</style>
+<div class="calendar-grid">
+<?php foreach(['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'] as $day):?><strong><?=e($day)?></strong><?php endforeach;
+for($i=1;$i<(int)$first->format('N');$i++):?><div></div><?php endfor;
+for($day=1;$day<=(int)$first->format('t');$day++):$date=$month.'-'.str_pad((string)$day,2,'0',STR_PAD_LEFT);?>
+<div class="calendar-cell <?=$date===$today?'today':''?>" <?php if($manage&&$scheduleReady):?>data-calendar-date="<?=e($date)?>"<?php endif;?>>
+ <?php if($manage&&$scheduleReady):?><button type="button" class="calendar-day-button" data-calendar-new="<?=e($date)?>" aria-label="<?=e('Añadir recordatorio el '.$date)?>" title="Añadir recordatorio"><?=$day?></button><?php else:?><strong><?=$day?></strong><?php endif;?>
+ <?php foreach($byDay[$day]??[] as $r):$label=(!empty($r['clock'])?$r['clock'].' ':'').$r['label'];?>
+ <?php if($manage&&$scheduleReady&&!empty($r['reminder_id'])):?>
+ <button type="button" class="calendar-entry <?=$r['late']?'late':''?>" data-mgmt-open="reminder-<?=(int)$r['reminder_id']?>" title="<?=e($r['detail'])?>" aria-label="<?=e('Editar '.$label)?>"><?=e($label)?></button>
+ <?php else:?><a class="calendar-entry <?=$r['late']?'late':''?>" href="<?=e($r['url'])?>" title="<?=e($r['detail'])?>"><?=e($label)?></a><?php endif;?>
+ <?php endforeach;?>
+</div><?php endfor;?></div>
+<div class="mobile-calendar-agenda"><h3>Agenda del mes</h3>
+<?php foreach($events as $r):$editable=$manage&&$scheduleReady&&!empty($r['reminder_id']);?>
+<?php if($editable):?><button type="button" class="mobile-agenda-entry <?=$r['late']?'late':''?>" data-mgmt-open="reminder-<?=(int)$r['reminder_id']?>"><?php else:?><a class="mobile-agenda-entry <?=$r['late']?'late':''?>" href="<?=e($r['url'])?>"><?php endif;?>
+<small><?=e($r['date'].(!empty($r['clock'])?' · '.$r['clock']:''))?></small><strong><?=e($r['label'])?></strong><small><?=e($r['detail'])?></small>
+<?php if($editable):?></button><?php else:?></a><?php endif;endforeach;if(!$events):?><p class="muted">No hay acontecimientos en este mes.</p><?php endif;?></div><p class="muted mgmt-note">Los vencimientos económicos se calculan solo para cargos clasificados y vinculados a un contrato. Las aplicaciones actuales reducen el saldo; revisa ingresos sin asignar antes de considerar un impago confirmado. Los vencimientos de días 29–31 se ajustan al último día del mes.</p></section>
+<?php elseif($tab==='avisos'||$tab==='agenda'):$title=$tab==='avisos'?'Avisos anteriores pendientes':'Agenda del mes';$rows=$tab==='avisos'?$late:$events;?><section class="panel"><h2><?=e($title)?></h2><div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Aviso</th><th>Detalle</th></tr></thead><tbody><?php foreach($rows as $r):?><tr><td class="<?=$r['late']?'red':''?>"><?=e($r['date'])?></td><td><?php if($manage&&$scheduleReady&&!empty($r['reminder_id'])):?><button type="button" class="btn outline" data-mgmt-open="reminder-<?=(int)$r['reminder_id']?>"><?=e($r['label'])?></button><?php else:?><a href="<?=e($r['url'])?>"><?=e($r['label'])?></a><?php endif;?></td><td><?=e($r['detail'])?></td></tr><?php endforeach;?><?php if(!$rows):?><tr><td colspan="3">No hay avisos.</td></tr><?php endif;?></tbody></table></div></section>
 <?php elseif($tab==='google'):require __DIR__.'/../app/google_calendar_view.php';?>
 <?php elseif($tab==='recordatorios'):?><section class="panel" id="recordatorios"><h2>Recordatorios manuales</h2><p class="muted">Úsalos también para devoluciones de fianza u otras fechas acordadas que no tienen un vencimiento automático.</p><div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Recordatorio</th><th>Estado</th><th>Acciones</th></tr></thead><tbody><?php foreach($reminders as $r):?><tr><td><?=e(calendar_reminder_when($r))?></td><td><?=e($r['titulo'])?><br><small><?=e(implode(' · ',array_filter([$r['ubicacion_evento']??'',$r['notas']??''])))?></small></td><td><?=$r['realizado']?'Realizado':'Pendiente'?></td><td><?php if($manage&&$scheduleReady):?><button class="btn outline" type="button" data-mgmt-open="reminder-<?=$r['id']?>">Editar</button><form method="post" class="actions"><?php management_csrf();?><input type="hidden" name="id" value="<?=$r['id']?>"><button class="btn outline" name="action" value="toggle"><?=$r['realizado']?'Reabrir':'Completar'?></button></form><?php endif;?></td></tr><?php endforeach;?></tbody></table></div></section>
 <?php endif;?>
@@ -71,5 +102,25 @@ document.querySelectorAll('[data-calendar-schedule]').forEach(form=>{
  const update=()=>{form.querySelectorAll('[data-time-field]').forEach(box=>{box.hidden=all.checked;const input=box.querySelector('input');input.disabled=all.checked;input.required=!all.checked;});};
  all.addEventListener('change',update);start.addEventListener('change',()=>{if(end.value<start.value)end.value=start.value;end.min=start.value;});end.min=start.value;update();
 });
+
+const newReminder=document.getElementById('reminder-0');
+if(newReminder){
+ const form=newReminder.querySelector('form');
+ function openNewReminder(date){
+  if(newReminder.open||document.querySelector('dialog[open]'))return;
+  form.reset();
+  const start=form.elements.fecha,end=form.elements.fecha_fin;
+  const selected=date||start.defaultValue;
+  start.value=selected;end.value=selected;
+  start.dispatchEvent(new Event('change'));
+  form.elements.todo_dia.dispatchEvent(new Event('change'));
+  newReminder.showModal();
+ }
+ document.querySelectorAll('[data-calendar-new]').forEach(button=>button.addEventListener('click',()=>openNewReminder(button.dataset.calendarNew)));
+ document.querySelectorAll('[data-calendar-date]').forEach(cell=>cell.addEventListener('dblclick',event=>{
+  if(event.target.closest('button,a,input,select,textarea,[data-mgmt-open]'))return;
+  openNewReminder(cell.dataset.calendarDate);
+ }));
+}
 </script>
 <?php endif;management_end();?>
