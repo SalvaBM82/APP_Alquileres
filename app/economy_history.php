@@ -33,8 +33,7 @@ function history_load(PDO $pdo,bool $lock=false): array {
     $out=[];
     foreach($people as $t){
         $id=(int)$t['id'];$plan=assisted_load($pdo,$id,$lock);
-        // Historical recognition is more conservative than the ordinary assisted workflow.
-        // Do not guess receipt month for payments lacking an explicit reference.
+        // A date-based proposed month is shown as such; confirmation is always explicit.
         $q=$pdo->prepare(economy_charge_sql().' WHERE c.inquilino_id=? ORDER BY periodo,c.id');$q->execute([$id]);$charges=$q->fetchAll();
         $q=$pdo->prepare(economy_income_sql().' WHERE i.inquilino_id=? ORDER BY i.fecha,i.id');$q->execute([$id]);$incomes=$q->fetchAll();
         // Keep proposed allocations visible, including the original month and its source.

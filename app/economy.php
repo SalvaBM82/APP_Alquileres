@@ -217,7 +217,7 @@ function economy_dashboard_months(array $data,string $period): array {
 
 /** Sugerencia conservadora: pagado_por no acredita un pago ni determina por sí solo la deuda. */
 function economy_suggest_nature(string $type,string $payer): string {
-    $type=strtolower(trim($type));
+    $type=economy_payment_type($type);
     if($type==='alquiler')return 'COBRAR';
     if($payer==='Inquilino'&&in_array($type,['basura','internet','luz','agua','electricidad'],true))return 'COBRAR';
     if($payer==='Propietario'&&in_array($type,['seguro','seguros','seguro de vivienda','seguro del propietario'],true))return 'GASTO';
@@ -259,7 +259,9 @@ function economy_payment_types(string $concept): array {
     return $types;
 }
 function economy_payment_type(string $type): string {
-    $type=strtolower(trim($type));return $type==='electricidad'?'luz':$type;
+    $type=strtolower(trim($type));
+    $aliases=['electricidad'=>'luz','facturas de internet'=>'internet','factura de internet'=>'internet','facturas de luz'=>'luz','factura de luz'=>'luz','facturas de electricidad'=>'luz','factura de electricidad'=>'luz','facturas de agua'=>'agua','factura de agua'=>'agua','tasa de basura'=>'basura','recibo de basura'=>'basura','renta'=>'alquiler'];
+    return $aliases[$type]??$type;
 }
 /** Estado efectivo; la marca histórica por sí sola no prueba un ingreso. */
 function economy_charge_state(array $c): string {

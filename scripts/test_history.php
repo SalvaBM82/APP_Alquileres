@@ -14,3 +14,7 @@ $c['naturaleza']='COBRAR';$c['historico']='450.00';$t=economy_empty_totals();eco
 hc($t['pending']===0&&$t['applied']===0&&$t['historical']===45000,'Pago histórico reduce deuda sin simular aplicación');
 hc(economy_charge_state($c)==='Pago histórico confirmado','Estado explícito');
 $p=assisted_plan([$c],[$i],[],[],'2026-12-03');hc(!$p['payments'],'No se aplica un segundo pago');
+
+hc(economy_suggest_nature('Facturas de Internet','Inquilino')==='COBRAR','Clasifica la categoría histórica de Internet');
+hc(economy_payment_type('Facturas de electricidad')==='luz','Normaliza la categoría histórica de electricidad');
+hc(economy_suggest_nature('Facturas de Internet','Propietario')==='REVISAR','No deduce que un suministro del propietario sea deuda');
