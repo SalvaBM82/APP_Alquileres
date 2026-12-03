@@ -66,8 +66,25 @@ function economy_apply(PDO $pdo,int $tenant,int $income,array $amounts,int $user
         $insert->execute([$income,$id,economy_decimal($cents),$user]);$available-=$cents;
     }
 }
-function economy_legacy_liquidation_guard(PDO $pdo,int $tenant): void {
-    if(!economy_ready($pdo))return;
-    $q=$pdo->prepare("SELECT COUNT(*) FROM cargos c JOIN cargos_clasificacion k ON k.cargo_id=c.id WHERE c.inquilino_id=?");
-    $q->execute([$tenant]);if((int)$q->fetchColumn()>0)throw new RuntimeException('Este inquilino usa la nueva conciliación. La liquidación de fianza anterior no es compatible con los saldos conciliados; utiliza la próxima revisión de fianzas antes de liquidar.');
+/** Liquidación conciliada: no interpreta el estado manual como un cobro. */
+function economy_deposit_plan(PDO $pdo,int $tenant,int $deposit,int $damage): array {
+    economy_lock_tenant($pdo,$tenant);
+    $q=$pdo->prepare('SELECT id FROM cargos WHERE inquilino_id=? ORDER BY id FOR UPDATE');$q->execute([$tenant]);$q->fetchAll();
+    $q=$pdo->prepare('SELECT id FROM ingresos WHERE inquilino_id=? ORDER BY id FOR UPDATE');$q->execute([$tenant]);$q->fetchAll();
+    $q=$pdo->prepare(economy_charge_sql().' WHERE c.inquilino_id=? ORDER BY periodo,c.id');$q->execute([$tenant]);$charges=$q->fetchAll();
+    $q=$pdo->prepare(economy_income_sql()." WHERE i.inquilino_id=? AND i.origen IN ('NORMAL','COMPENSACION_DEUDA')");$q->execute([$tenant]);
+    foreach($q->fetchAll() as $income){
+        if(economy_cents($income['importe'])!==economy_cents($income['aplicado']))throw new RuntimeException('Hay ingresos sin aplicar. Revisa Control de cobros antes de liquidar la fianza.');
+    }
+    $debt=0;$plan=[];$left=$deposit;
+    foreach($charges as $c){
+        if($c['naturaleza']==='REVISAR')throw new RuntimeException('Hay cargos sin clasificar. Revisa Control de cobros antes de liquidar la fianza.');
+        if($c['naturaleza']!=='COBRAR')continue;
+        $pending=economy_cents($c['importe'])-economy_cents($c['aplicado']);
+        if($pending<0)throw new RuntimeException('Hay un cargo con exceso de aplicaciones. Revisa la conciliación.');
+        $debt+=$pending;
+        $part=min($pending,$left);if($part>0)$plan[(int)$c['id']]=$part;$left-=$part;
+    }
+    $debtPart=$deposit-$left;$damagePart=min($damage,$left);
+    return ['debt'=>$debt,'debtPart'=>$debtPart,'damagePart'=>$damagePart,'refund'=>$left-$damagePart,'plan'=>$plan];
 }

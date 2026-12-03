@@ -40,7 +40,7 @@ Aplicación independiente PHP + MySQL/MariaDB basada en el documento funcional *
 - Haz una copia de seguridad antes de actualizar. En instalaciones existentes importa únicamente `migrations/20261203_conciliacion.sql` en la base activa desde phpMyAdmin; las instalaciones nuevas incluyen las tablas en database.sql.
 - Abre Control de cobros. Clasifica los cargos como deuda del inquilino o gasto del propietario. Los movimientos antiguos no se asignan automáticamente y conservan sus importes y estados manuales.
 - Puedes registrar cobros nuevos, aplicar ingresos existentes a varios cargos, registrar pagos parciales y retirar aplicaciones. Las cantidades sin asignar se muestran por separado. Los movimientos conciliados se protegen frente a cambios desde las páginas anteriores.
-- El resumen antiguo y estadísticas siguen siendo históricos; no deben interpretarse como deuda conciliada. La liquidación anterior de fianzas queda bloqueada para inquilinos con cargos clasificados hasta adaptar ese flujo.
+- El resumen antiguo y estadísticas siguen siendo históricos; no deben interpretarse como deuda conciliada. Con la migración instalada, la liquidación de fianzas exige clasificación y conciliación completas; compensa deuda mediante aplicaciones a los cargos pendientes más antiguos, separa daños y calcula la devolución sin afirmar que se haya efectuado.
 - La clasificación se realiza por cargo, incluidos los nuevos recurrentes. Las ubicaciones se basan en la ficha actual del inquilino; el historial por contrato es una mejora posterior.
 
 ## Importante
