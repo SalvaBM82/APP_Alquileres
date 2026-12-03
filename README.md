@@ -195,3 +195,7 @@ En instalaciones existentes, un ADMIN debe pulsar **Actualizar calendario** en C
 ### Eliminación de citas
 
 Eliminar una cita desde Google elimina el recordatorio local vinculado si no tiene modificaciones locales pendientes; se conserva su auditoría. Eliminar un recordatorio desde la APP mantiene su vínculo hasta confirmar la eliminación remota, para poder reintentar si Google falla. Completar sigue siendo una acción distinta: conserva el recordatorio como realizado y lo retira de Google. La lista muestra pendientes por defecto y permite consultar o eliminar los realizados. Las citas que antiguamente se marcaron realizadas al borrarlas en Google no se eliminan masivamente, porque no se pueden distinguir de las completadas manualmente. Los avisos automáticos protegidos no se eliminan con estas acciones.
+
+### Intervalo de sincronización web configurable
+
+En Calendario y avisos → Google Calendar, selecciona 15/30 segundos o 1/2/5/10/15 minutos y pulsa Guardar. La preferencia se guarda por usuario en `configuracion_app` sin migración SQL. El servidor aplica el intervalo al consultar Google; fuera del calendario se utiliza como mínimo un minuto. Los cambios guardados en la APP conservan la sincronización inmediata y el botón manual sigue disponible. El navegador puede retrasar los temporizadores en segundo plano.

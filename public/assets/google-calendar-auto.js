@@ -4,7 +4,9 @@
  let busy=false,disabled=false,attempt=0,force=meta.dataset.pending==='1',refreshing=false,stale=false,submitting=false,retryAt=0;
  const isCalendar=location.pathname.split('/').pop()==='calendario.php';
  const fast=()=>isCalendar&&document.visibilityState==='visible';
- const interval=()=>fast()?15000:60000;
+ const options=[15,30,60,120,300,600,900];
+ let seconds=options.includes(Number(meta.dataset.interval))?Number(meta.dataset.interval):15;
+ const interval=()=>1000*(fast()?seconds:Math.max(60,seconds));
 
  const revision=document.querySelector('[data-gc-calendar-revision]');
  const safeToRefresh=()=>{
@@ -35,7 +37,7 @@
   if(data.last_sync&&last)last.textContent=data.last_sync;
   if(error&&Object.prototype.hasOwnProperty.call(data,'last_error')){error.textContent=data.last_error||'';error.hidden=!data.last_error;}
   if(status){
-   if(data.status==='synced'||data.status==='recent')status.textContent='Activa · comprobación cada 15 segundos';
+   if(data.status==='synced'||data.status==='recent')status.textContent='Activa';
    else if(data.status==='retry')status.textContent='Reintentando automáticamente';
    else if(data.status==='disabled')status.textContent='Sin conexión activa';
   }
@@ -43,23 +45,24 @@
  }
  async function tick(returning=false){
   if(disabled||busy||submitting)return;
-  if(!force&&Date.now()<retryAt){await refreshCalendar();return;}
-  const minimum=returning&&fast()?12000:interval();
-  if(!force&&Date.now()-attempt<minimum){await refreshCalendar();return;}
+  if(!force&&Date.now()<retryAt)return;
+  const minimum=interval();
+  if(!force&&Date.now()-attempt<minimum){if(returning)await refreshCalendar();return;}
   busy=true;attempt=Date.now();force=false;
   try{
    const body=new URLSearchParams({action:'auto_sync',csrf:meta.content,interval:fast()?'calendar':'normal'});
    const res=await fetch('google_calendar.php',{method:'POST',credentials:'same-origin',cache:'no-store',body});
    if(res.redirected||res.status===403||res.status===419){disabled=true;return;}
    const data=await res.json();
+   if(options.includes(Number(data.interval)))seconds=Number(data.interval);
    if(data.status==='disabled')disabled=true;
    if(data.ok){retryAt=0;}else{retryAt=Date.now()+60000;}
    update(data);
    if(data.ok&&data.status!=='disabled')await refreshCalendar();
   }catch(e){retryAt=Date.now()+60000;update({status:'retry'});}
-  finally{busy=false;}
+  finally{attempt=Date.now();busy=false;}
  }
- tick();setInterval(()=>tick(),15000);
+ tick();setInterval(()=>tick(),5000);
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){applyRefresh();tick(true);}});
  window.addEventListener('focus',()=>tick(true));
 })();

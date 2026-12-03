@@ -1,26 +1,32 @@
 <?php
-require __DIR__.'/../app/bootstrap.php';require_login();require_once __DIR__.'/../app/google_calendar_setup.php';
+require __DIR__.'/../app/bootstrap.php';require_login();require_once __DIR__.'/../app/google_calendar_setup.php';require_once __DIR__.'/../app/google_calendar_interval.php';
 if(!management_can_edit()){http_response_code(403);exit('Sin permiso.');}
 $uid=management_actor();
 // Automatic synchronization is authenticated, CSRF protected and rate limited.
 if($_SERVER['REQUEST_METHOD']==='POST'&&($_POST['action']??'')==='auto_sync'){
  verify_csrf();header('Content-Type: application/json; charset=utf-8');header('Cache-Control: no-store');
  $pending=!empty($_SESSION['gc_sync_pending']);
- $minimum=($_POST['interval']??'')==='calendar'?12:55;
+ $seconds=gc_interval_seconds($pdo,$uid);
+ $minimum=($_POST['interval']??'')==='calendar'?$seconds:max(60,$seconds);
  $last=(int)($_SESSION['gc_auto_attempt']??0);
- if(!$pending&&time()-$last<$minimum){echo json_encode(['ok'=>true,'status'=>'throttled']);exit;}
+ if(!$pending&&time()-$last<$minimum){echo json_encode(['ok'=>true,'status'=>'throttled','interval'=>$seconds]);exit;}
  $_SESSION['gc_auto_attempt']=time();unset($_SESSION['gc_sync_pending']);session_write_close();
  try{
-  if(!gc_ready($pdo)||!gc_runtime_ready()||!($c=gc_connection($pdo,$uid))||!$c['enabled']){echo json_encode(['ok'=>true,'status'=>'disabled']);exit;}
+  if(!gc_ready($pdo)||!gc_runtime_ready()||!($c=gc_connection($pdo,$uid))||!$c['enabled']){echo json_encode(['ok'=>true,'status'=>'disabled','interval'=>$seconds]);exit;}
   $ran=gc_sync($pdo,$uid,$pending?0:$minimum);
   $c=gc_connection($pdo,$uid);
-  echo json_encode(['ok'=>true,'status'=>$ran?'synced':'recent','last_sync'=>$c['last_sync']??null,'last_error'=>$c['last_error']??null],JSON_UNESCAPED_UNICODE);
+  echo json_encode(['ok'=>true,'status'=>$ran?'synced':'recent','last_sync'=>$c['last_sync']??null,'last_error'=>$c['last_error']??null,'interval'=>$seconds],JSON_UNESCAPED_UNICODE);
  }catch(Throwable $e){http_response_code(503);echo json_encode(['ok'=>false,'status'=>'retry','message'=>$e instanceof PDOException?'No se pudo sincronizar.':$e->getMessage()],JSON_UNESCAPED_UNICODE);}
  exit;
 }
 try{
  if($_SERVER['REQUEST_METHOD']==='POST'){
   verify_csrf();
+  if(($_POST['action']??'')==='save_interval'){
+   if(!gc_ready($pdo)||!gc_connection($pdo,$uid))throw new RuntimeException('Vincula primero tu calendario.');
+   gc_interval_save($pdo,$uid,$_POST['sync_interval']??null);
+   management_redirect('calendario.php?tab=google','Intervalo de sincronización guardado.');
+  }
   if(($_POST['action']??'')==='service_connect'){
    $name=gc_connect_service($pdo,$uid,$_POST,$_FILES['service_json']??[]);
    $_SESSION['gc_sync_pending']=true;management_redirect('calendario.php?tab=google','Calendario «'.$name.'» conectado. La sincronización comienza automáticamente.');
