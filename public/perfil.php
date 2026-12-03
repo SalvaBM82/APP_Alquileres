@@ -5,7 +5,7 @@ require __DIR__.'/../app/bootstrap.php';
 require_authenticated();
 require_once __DIR__.'/../app/management.php';
 require_once __DIR__.'/../app/tabs.php';
-require_once __DIR__.'/../app/icons.php';
+require_once __DIR__.'/../app/icons.php';require_once __DIR__.'/../app/photos.php';
 $id=(int)current_user()['id'];
 $tabs=['datos'=>['Datos personales','perfil.php?tab=datos'],'seguridad'=>['Seguridad','perfil.php?tab=seguridad']];
 $tab=app_tab($tabs,'datos');
@@ -29,6 +29,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
         $action=$field('action');
         if(!in_array($action,['save_profile','change_password'],true))throw new RuntimeException('Operación no válida.');
         $tab=$action==='change_password'?'seguridad':'datos';
+        $photo=$action==='save_profile'?photo_input($pdo,'usuarios'):null;
         $pdo->beginTransaction();$old=$readProfile(true);
         if($action==='save_profile'){
             $name=trim($field('nombre'));$email=trim($field('email'));$phone=trim($field('telefono'));
@@ -41,6 +42,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
             $args=[$name,$email];if($phoneReady)$args[]=$phone!==''?$phone:null;$args[]=$id;
             $pdo->prepare('UPDATE usuarios SET nombre=?,email=?'.($phoneReady?',telefono=?':'').' WHERE id=? AND activo=1')->execute($args);
             $changed=[];if($name!==$old['nombre'])$changed[]='nombre';if($email!==$old['email'])$changed[]='correo';if($phoneReady&&$phone!==(string)$old['telefono'])$changed[]='telefono';
+            photo_save($pdo,'usuarios',$id,$photo);if($photo!==null)$changed[]='fotografia';
             if($changed)management_audit($pdo,'usuarios_perfil',$id,'UPDATE',null,['campos_modificados'=>$changed]);
             $message='Datos personales guardados.';
         }else{
@@ -71,7 +73,7 @@ management_head('Mi perfil','perfil','Administra tus datos personales y la segur
 <?php if($error!==''):?><div class="notice error" role="alert"><?=e($error)?></div><?php endif;?>
 <?php if(isset($_SESSION['profile_flash'])):?><div class="notice" role="status"><?=e($_SESSION['profile_flash'])?></div><?php unset($_SESSION['profile_flash']);endif;?>
 <section class="panel app-profile-summary">
-    <span class="app-avatar"><?=app_icon('propietarios')?></span>
+    <?php photo_avatar($pdo,'usuarios',$id,$profile['nombre'],'avatar-large');?>
     <div><h2><?=e($profile['nombre'])?></h2><p><?=e($profile['email'])?></p><p class="profile-role">Rol: <?=e(['ADMIN'=>'Administrador','GESTOR'=>'Gestor','LECTURA'=>'Solo lectura'][$profile['rol']]??$profile['rol'])?> · Cuenta activa</p></div>
 </section>
 <?php render_app_tabs($tabs,$tab,'Mi perfil');?>
@@ -79,8 +81,9 @@ management_head('Mi perfil','perfil','Administra tus datos personales y la segur
 <section class="panel">
     <h2>Datos personales</h2><p class="muted">El correo se utiliza para acceder a la aplicación. Tu rol solo puede cambiarlo un administrador.</p>
     <?php if(!$phoneReady):?><div class="notice warning">Para guardar el teléfono, importa migrations/20261203_perfil.sql. Puedes cambiar el nombre, correo y contraseña sin esa migración.</div><?php endif;?>
-    <form method="post" action="perfil.php?tab=datos" class="form-grid profile-form">
+    <form method="post" enctype="multipart/form-data" action="perfil.php?tab=datos" class="form-grid profile-form">
         <?php management_csrf();?><input type="hidden" name="action" value="save_profile">
+        <?php photo_fields($pdo,'usuarios',$id,$profile['nombre']);?>
         <div><label for="profile-name">Nombre</label><input id="profile-name" name="nombre" autocomplete="name" maxlength="120" required value="<?=e($profile['nombre'])?>"></div>
         <div><label for="profile-email">Correo electrónico</label><input id="profile-email" name="email" type="email" autocomplete="email" maxlength="190" required value="<?=e($profile['email'])?>"></div>
         <div><label for="profile-phone">Teléfono (opcional)</label><input id="profile-phone" name="telefono" type="tel" autocomplete="tel" maxlength="40" value="<?=e($profile['telefono'])?>" <?=$phoneReady?'':'disabled'?>></div>

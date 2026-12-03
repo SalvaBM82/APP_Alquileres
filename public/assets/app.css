@@ -654,3 +654,19 @@ html[data-app-theme="dark"] img.app-logo-dark,html[data-app-theme="dark"] .app-t
  .mobile-wide-table th:first-child{background:var(--surface-soft)}
 }
 @media print{.mobile-calendar-agenda{display:none!important}}
+
+
+/* Fotografías privadas y avatares de identidad, en ambos temas. */
+.person-name{display:flex;align-items:center;gap:10px;min-width:0}
+.person-name>div{min-width:0;overflow-wrap:anywhere}
+.person-avatar{width:42px;height:42px;flex:0 0 42px;overflow:hidden;font-weight:700;font-size:13px;border:1px solid var(--line);line-height:1;background:var(--accent-soft);color:var(--accent)}
+.person-avatar img{display:block;width:100%;height:100%;object-fit:cover;border-radius:50%}
+.person-avatar.avatar-header{width:34px;height:34px;flex-basis:34px}
+.person-avatar.avatar-large{width:76px;height:76px;flex-basis:76px;font-size:23px}
+.photo-editor{display:flex;align-items:center;gap:14px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-soft)}
+.photo-editor-fields{min-width:0;flex:1}
+.photo-editor-fields label{display:block;margin-bottom:4px}
+.photo-editor-fields input[type=file]{display:block;width:100%;margin:5px 0}
+.photo-editor-fields small{display:block;line-height:1.5}
+.photo-editor-fields label:has(input[type=checkbox]){display:flex;align-items:center;gap:8px;margin-top:8px}
+@media(max-width:650px){.photo-editor{align-items:flex-start;flex-wrap:wrap}.photo-editor-fields{flex-basis:100%}.person-avatar.avatar-large{width:64px;height:64px;flex-basis:64px}.app-topbar .person-avatar.avatar-header{flex-basis:28px;font-size:11px}}

@@ -20,6 +20,15 @@
         if(window.isSecureContext&&'serviceWorker' in navigator){
             navigator.serviceWorker.register('sw.js',{scope:'./',updateViaCache:'none'}).catch(()=>{});
         }
+        // Local preview, without uploading or replacing the stored photo until save.
+        document.querySelectorAll('[data-photo-editor]').forEach(editor=>{
+            const input=editor.querySelector('input[type=file]'),avatar=editor.querySelector('.person-avatar'),remove=editor.querySelector('[name=quitar_foto]');
+            if(!input||!avatar)return;
+            const original=avatar.cloneNode(true);let preview=null;
+            const reset=()=>{if(preview){URL.revokeObjectURL(preview);preview=null;}avatar.replaceChildren(...Array.from(original.childNodes).map(n=>n.cloneNode(true)));};
+            input.addEventListener('change',()=>{reset();if(!input.files.length)return;if(remove)remove.checked=false;const file=input.files[0];if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>5*1024*1024)return;preview=URL.createObjectURL(file);const img=document.createElement('img');img.alt='';img.src=preview;img.addEventListener('error',reset,{once:true});avatar.replaceChildren(img);});
+            if(remove)remove.addEventListener('change',()=>{if(remove.checked){input.value='';reset();avatar.textContent='—';}else reset();});
+        });
         // Enhance simple flat lists only. Keep the original cells, forms and handlers.
         const page=location.pathname.split('/').pop(),section=new URLSearchParams(location.search).get('page')||'dashboard';
         const allowed=['propietarios.php','documentos.php','incidencias.php','recibos.php','gastos_inmueble.php','recurrentes.php','cobros.php','calendario.php','categorias.php','contratos.php','devoluciones.php','ubicaciones.php'];

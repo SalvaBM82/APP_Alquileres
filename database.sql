@@ -434,3 +434,25 @@ SET @profile_phone_sql = IF(@profile_phone_exists=0,'ALTER TABLE usuarios ADD CO
 PREPARE profile_phone_stmt FROM @profile_phone_sql;
 EXECUTE profile_phone_stmt;
 DEALLOCATE PREPARE profile_phone_stmt;
+
+-- Fotografías privadas opcionales. Ejecutar después de las migraciones de gestión.
+CREATE TABLE IF NOT EXISTS fotos_inquilinos (
+  persona_id INT UNSIGNED NOT NULL PRIMARY KEY,
+  imagen MEDIUMBLOB NOT NULL,
+  actualizado_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_foto_inquilinos FOREIGN KEY (persona_id) REFERENCES inquilinos(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS fotos_propietarios (
+  persona_id INT UNSIGNED NOT NULL PRIMARY KEY,
+  imagen MEDIUMBLOB NOT NULL,
+  actualizado_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_foto_propietarios FOREIGN KEY (persona_id) REFERENCES propietarios(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS fotos_usuarios (
+  persona_id INT UNSIGNED NOT NULL PRIMARY KEY,
+  imagen MEDIUMBLOB NOT NULL,
+  actualizado_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_foto_usuarios FOREIGN KEY (persona_id) REFERENCES usuarios(id) ON DELETE CASCADE
+) ENGINE=InnoDB;

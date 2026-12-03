@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/icons.php';
-require_once __DIR__.'/branding.php';
+require_once __DIR__.'/branding.php';require_once __DIR__.'/photos.php';
 /** Cabecera única. Los filtros superiores pertenecen al resumen/listados
  * generales; los módulos conservan sus propios filtros.
  */
@@ -56,7 +56,7 @@ function render_topbar(string $page='dashboard'): void {
                 <a class="app-icon-button" href="calendario.php?tab=avisos" title="Calendario y avisos" aria-label="Calendario y avisos"><?=app_icon('bell')?></a>
                 <select id="app-theme" class="app-theme-select" aria-label="Apariencia" title="Apariencia de la aplicación"><option value="light">Claro</option><option value="dark">Oscuro</option><option value="auto">Automático</option></select>
                 <a class="app-profile" href="perfil.php" title="Mi perfil · <?=e($user['nombre']??'')?>" aria-label="Mi perfil" <?=basename((string)($_SERVER['SCRIPT_NAME']??''))==='perfil.php'?'aria-current="page"':''?>>
-                    <span class="app-avatar"><?=app_icon('propietarios')?></span>
+                    <?php photo_avatar($pdo,'usuarios',(int)$user['id'],(string)$user['nombre'],'avatar-header');?>
                     <span class="app-topbar-user"><strong><?=e($user['nombre']??'')?></strong><small><?=e($user['rol']??'')?> · Mi perfil</small></span>
                 </a>
                 <a class="btn outline app-topbar-logout" href="logout.php" title="Cerrar sesión" aria-label="Cerrar sesión"><?=app_icon('logout')?><span>Cerrar sesión</span></a>
