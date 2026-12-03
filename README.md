@@ -199,3 +199,7 @@ Eliminar una cita desde Google elimina el recordatorio local vinculado si no tie
 ### Intervalo de sincronización web configurable
 
 En Calendario y avisos → Google Calendar, selecciona 15/30 segundos o 1/2/5/10/15 minutos y pulsa Guardar. La preferencia se guarda por usuario en `configuracion_app` sin migración SQL. El servidor aplica el intervalo al consultar Google; fuera del calendario se utiliza como mínimo un minuto. Los cambios guardados en la APP conservan la sincronización inmediata y el botón manual sigue disponible. El navegador puede retrasar los temporizadores en segundo plano.
+
+### Agenda unificada
+
+Calendario y avisos tiene tres pestañas: Calendario, Agenda y Google Calendar. La Agenda agrupa por día y hora, separa obligaciones vencidas y permite filtrar eventos pendientes y realizados (todos los periodos). Los enlaces antiguos `tab=avisos` y `tab=recordatorios` siguen funcionando. Se conservan las acciones de edición, completar, reabrir y eliminar en el diálogo de eventos. Los vencimientos automáticos enlazan a su gestión original.
