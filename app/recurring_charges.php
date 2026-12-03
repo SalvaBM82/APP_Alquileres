@@ -7,6 +7,8 @@ declare(strict_types=1);
  * en tipo y concepto. Nunca modifica ni elimina cargos ya existentes.
  */
 function sync_recurring_charges(PDO $pdo): int {
+    // Las consultas de usuarios de lectura no deben crear movimientos.
+    if ((current_user()['rol'] ?? '') === 'LECTURA') return 0;
     $templates = $pdo->query("SELECT * FROM cargos_recurrentes WHERE activo=1 ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);
     $byUnit = [];
     $byTenant = [];
@@ -15,7 +17,7 @@ function sync_recurring_charges(PDO $pdo): int {
         if (!empty($template['inquilino_id'])) $byTenant[(int)$template['inquilino_id']][] = $template;
     }
 
-    $tenants = $pdo->query("SELECT id, unidad_id, fecha_entrada, fecha_salida, alquiler_mensual FROM inquilinos WHERE fecha_entrada IS NOT NULL AND (fecha_salida IS NULL OR fecha_salida >= fecha_entrada)")->fetchAll(PDO::FETCH_ASSOC);
+    $tenants = $pdo->query("SELECT id, unidad_id, fecha_entrada, fecha_salida, alquiler_mensual FROM inquilinos WHERE fecha_entrada IS NOT NULL AND fecha_entrada <= CURDATE() AND (estado='ACTIVO' OR fecha_salida IS NOT NULL) AND (fecha_salida IS NULL OR fecha_salida >= fecha_entrada)")->fetchAll(PDO::FETCH_ASSOC);
     $currentMonth = new DateTimeImmutable(date('Y-m-01'));
     $exists = $pdo->prepare("SELECT id FROM cargos WHERE inquilino_id=? AND tipo=? AND mes=? AND (LOWER(TRIM(concepto))=LOWER(TRIM(?)) OR (recurrente_id=? AND periodo_recurrente=?)) LIMIT 1");
     $existsRent = $pdo->prepare("SELECT id FROM cargos WHERE inquilino_id=? AND tipo='Alquiler' AND mes=? LIMIT 1");

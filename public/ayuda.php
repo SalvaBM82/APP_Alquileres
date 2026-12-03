@@ -40,6 +40,7 @@ $user=current_user();if($_SERVER['REQUEST_METHOD']!=='POST')sync_recurring_charg
 <a class="nav-item active" href="ayuda.php" aria-current="page"><span class="nav-icon" aria-hidden="true">❔</span><span>Ayuda y manual</span></a>
 </div></nav>
 <main class="content help-page">
+<section class="panel"><h2>Permisos y seguridad</h2><p>Las cuentas de lectura pueden consultar, pero no guardar, borrar ni generar cargos. Los administradores gestionan los usuarios. Los cambios de rol o la desactivación de una cuenta se aplican en el siguiente acceso autenticado.</p><p>Al finalizar un alquiler, registra su fecha de salida real y marca al inquilino como inactivo. Si un inquilino está inactivo sin fecha de salida, se suspende la generación de nuevos cargos; los cargos existentes no se eliminan. La generación histórica de un contrato con fecha de salida se limita al mes de salida.</p></section>
 <div class="page-head"><div><h1>Ayuda y manual de uso</h1><p class="muted">Guía para aprender a utilizar la aplicación paso a paso, aunque sea tu primera vez.</p></div><button class="btn outline" type="button" onclick="window.print()">Imprimir / guardar PDF</button></div>
 <div class="tip"><strong>¿Primera vez?</strong> Lee «Cómo empezar» y después «Ubicaciones y unidades». El manual describe las funciones disponibles actualmente; se irá actualizando junto con los cambios de la aplicación.</div>
 <div class="help-layout">

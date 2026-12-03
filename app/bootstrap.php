@@ -2,7 +2,16 @@
 declare(strict_types=1);
 $config = require __DIR__ . '/../config/config.php';
 date_default_timezone_set($config['timezone'] ?? 'Europe/Madrid');
-if (session_status() !== PHP_SESSION_ACTIVE) { session_name('APPALQUILERES'); session_start(); }
+if (session_status() !== PHP_SESSION_ACTIVE) {
+    ini_set('session.use_strict_mode', '1');
+    session_name('APPALQUILERES');
+    session_set_cookie_params([
+        'lifetime' => 0, 'path' => '/', 'httponly' => true,
+        'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+        'samesite' => 'Lax'
+    ]);
+    session_start();
+}
 try {
     $pdo = new PDO("mysql:host={$config['db_host']};dbname={$config['db_name']};charset=utf8mb4", $config['db_user'], $config['db_pass'], [
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,

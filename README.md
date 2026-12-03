@@ -28,5 +28,12 @@ Aplicación independiente PHP + MySQL/MariaDB basada en el documento funcional *
 - El manual completo está disponible desde la aplicación en `public/ayuda.php` (enlace «Ayuda y manual» del menú).
 - **Mantenimiento obligatorio:** cuando se añada, retire o cambie una función, actualizar en el mismo cambio `public/ayuda.php` con los pasos y ejemplos correctos. Si afecta a la instalación, permisos, estructura de datos o backups, actualizar también este README y `database.sql` cuando corresponda.
 
+## Seguridad y generación de cargos
+- LECTURA no puede realizar operaciones POST ni generar cargos recurrentes al navegar. La gestión de usuarios es exclusiva de ADMIN.
+- Se vuelve a comprobar el rol y estado de la cuenta en cada acceso autenticado. Las sesiones usan cookies HttpOnly, SameSite=Lax y Secure cuando hay HTTPS.
+- Apache 2.4: app, config y backups incluyen reglas para impedir acceso HTTP directo. Comprueba que AllowOverride permite aplicarlas; siempre que sea posible publica únicamente public/ como raíz web. No subas copias SQL a GitHub.
+- Los inquilinos inactivos sin fecha de salida no generan nuevos cargos. Registra la fecha de salida real para conservar la generación histórica hasta ese mes. No se generan cargos antes de la fecha de entrada y no se alteran movimientos existentes.
+- La generación de cargos sigue ejecutándose con gestores y administradores. Esta actualización no modifica el esquema ni el criterio de contabilización de los saldos existentes.
+
 ## Importante
 Esta es la primera implementación amplia del manual, todavía no validada de extremo a extremo en tu instalación. Antes de usar datos reales, prueba los flujos con datos ficticios y guarda copias externas. No expongas la aplicación a Internet sin HTTPS, credenciales de base de datos adecuadas y revisión de seguridad. El botón de ficha genera un PDF descargable directamente desde PHP.

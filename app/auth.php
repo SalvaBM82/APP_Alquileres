@@ -6,14 +6,32 @@ function csrf_token(): string {
     return $_SESSION['csrf'];
 }
 function verify_csrf(): void {
-    if ($_SERVER['REQUEST_METHOD'] === 'POST' && !hash_equals($_SESSION['csrf'] ?? '', $_POST['csrf'] ?? '')) {
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && (
+        !is_string($_POST['csrf'] ?? null) || empty($_SESSION['csrf']) ||
+        !hash_equals($_SESSION['csrf'], $_POST['csrf'])
+    )) {
         http_response_code(419);
         exit('La sesión del formulario ha caducado. Recarga la página e inténtalo de nuevo.');
     }
 }
 function current_user(): ?array { return $_SESSION['user'] ?? null; }
 function require_login(): void {
-    if (!current_user()) { header('Location: login.php'); exit; }
+    global $pdo;
+    $user = current_user();
+    if (!$user) { header('Location: login.php'); exit; }
+    $q = $pdo->prepare('SELECT id,nombre,email,rol,activo FROM usuarios WHERE id=?');
+    $q->execute([(int)$user['id']]);
+    $fresh = $q->fetch();
+    if (!$fresh || (int)$fresh['activo'] !== 1) {
+        $_SESSION = [];
+        session_destroy();
+        header('Location: login.php'); exit;
+    }
+    $_SESSION['user'] = $fresh;
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && !in_array($fresh['rol'], ['ADMIN','GESTOR'], true)) {
+        http_response_code(403);
+        exit('Tu cuenta solo tiene permisos de lectura.');
+    }
 }
 function require_admin(): void {
     require_login();
