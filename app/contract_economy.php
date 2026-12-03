@@ -32,6 +32,10 @@ function contract_attach(PDO $pdo,int $contract,string $kind,array $ids,int $act
    $check=$pdo->prepare("SELECT COUNT(*) FROM ingresos i JOIN ingresos_aplicaciones a ON a.ingreso_id=i.id LEFT JOIN contrato_cargos cc ON cc.cargo_id=a.cargo_id WHERE i.fianza_id=? AND (cc.contrato_id IS NULL OR cc.contrato_id<>?)");
   }
   $check->execute([$id,$contract]);if((int)$check->fetchColumn())throw new RuntimeException('Existe una compensación de fianza histórica que no coincide con este contrato. No se ha modificado.');
+  if($kind==='cargos'){
+   $check=$pdo->prepare("SELECT COUNT(*) FROM ingresos_aplicaciones a JOIN ingresos i ON i.id=a.ingreso_id JOIN ingresos i2 ON i2.fianza_id=i.fianza_id AND i2.origen='COMPENSACION_DEUDA' JOIN ingresos_aplicaciones a2 ON a2.ingreso_id=i2.id JOIN contrato_cargos cc ON cc.cargo_id=a2.cargo_id WHERE a.cargo_id=? AND i.origen='COMPENSACION_DEUDA' AND cc.contrato_id<>?");
+   $check->execute([$id,$contract]);if((int)$check->fetchColumn())throw new RuntimeException('Otros cargos compensados por esa misma fianza ya pertenecen a otro contrato.');
+  }
   $put->execute([$id,$contract,$actor]);
  }
 }

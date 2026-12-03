@@ -40,7 +40,7 @@ function sync_recurring_charges(PDO $pdo): int {
         $q=$pdo->prepare('SELECT inquilino_id,desde_mes FROM contratos_facturacion WHERE desde_mes<=?');$q->execute([$currentMonth->format('Y-m')]);$managed=$q->fetchAll(PDO::FETCH_KEY_PAIR);
         $tenants=array_values(array_filter($tenants,fn($t)=>!isset($managed[$t['id']])));
         $q=$pdo->prepare("SELECT c.inquilino_id id,c.unidad_id,c.fecha_inicio fecha_entrada,c.fecha_salida,c.renta_mensual alquiler_mensual,c.id contrato_id,b.desde_mes FROM contratos c JOIN contratos_facturacion b ON b.inquilino_id=c.inquilino_id WHERE b.desde_mes<=? AND c.fecha_inicio<=? AND (c.fecha_salida IS NULL OR LEFT(c.fecha_salida,7)>=b.desde_mes) ORDER BY c.inquilino_id,c.fecha_inicio");
-        $q->execute([$currentMonth->format('Y-m'),$currentMonth->modify('last day of this month')->format('Y-m-d')]);$tenants=array_merge($tenants,$q->fetchAll());
+        $q->execute([$currentMonth->format('Y-m'),date('Y-m-d')]);$tenants=array_merge($tenants,$q->fetchAll());
     }
     $exists = $pdo->prepare("SELECT id FROM cargos WHERE inquilino_id=? AND tipo=? AND mes=? AND (LOWER(TRIM(concepto))=LOWER(TRIM(?)) OR (recurrente_id=? AND periodo_recurrente=?)) LIMIT 1");
     $existsRent = $pdo->prepare("SELECT id FROM cargos WHERE inquilino_id=? AND tipo='Alquiler' AND mes=? LIMIT 1");

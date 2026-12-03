@@ -9,7 +9,11 @@ $control=economy_control_url($globalTenant,$globalLocation,$period);
 $historicControl=economy_control_url($globalTenant,$globalLocation,$period!==''?substr($period,0,4).'-01':'');
 $historicControl=preg_replace('/mes=1$/','mes=0',$historicControl);
 $olderLink='estadisticas.php?'.http_build_query(['ubicacion_id'=>$globalLocation,'inquilino_id'=>$globalTenant,'desde_mes'=>min(array_key_first($data['periods'])??$previous,$previous),'hasta_mes'=>$previous]);
-$depositOpen=0;$depositCalculated=0;
+$depositOpen=0;$depositCalculated=0;$refundPending=0;$refundUnknown=0;
+if(contract_economy_ready($pdo)){
+ $depositIds=array_fill_keys(array_column($data['deposits'],'id'),true);
+ foreach(contract_refund_rows($pdo) as $f){if(!isset($depositIds[$f['id']]))continue;if((int)$f['verificada'])$refundPending+=max(0,economy_cents($f['a_devolver'])-economy_cents($f['devuelto']));elseif(economy_cents($f['a_devolver'])>0)$refundUnknown++;}
+}
 foreach($data['deposits'] as $f){if(!(int)$f['liquidada'])$depositOpen+=economy_cents($f['pagada']);else $depositCalculated+=economy_cents($f['a_devolver']);}
 $months=[];for($i=5;$i>=0;$i--){$m=(new DateTimeImmutable($period.'-01'))->modify("-$i months")->format('Y-m');$months[$m]=$data['periods'][$m]??economy_empty_totals();}
 $max=1;foreach($months as $v)$max=max($max,$v['due'],$v['applied']);
@@ -22,6 +26,7 @@ $max=1;foreach($months as $v)$max=max($max,$v['due'],$v['applied']);
 <?php endforeach;?>
 </div>
 <?php if($tot['review']||$older['review']):?><div class="notice">Hay <?=$tot['review']+$older['review']?> cargos sin clasificar del mes y anteriores (<?=economy_euro($tot['review_amount']+$older['review_amount'])?>). No se incluyen en la deuda hasta revisarlos. <a href="<?=e($historicControl)?>">Revisar cargos</a>.</div><?php endif;?>
+<?php if(contract_economy_ready($pdo)):?><section class="panel"><div class="page-head"><div><h3>Devoluciones de fianzas</h3><p>Pendiente confirmado: <strong><?=economy_euro($refundPending)?></strong> · Liquidaciones antiguas por verificar: <?=$refundUnknown?></p></div><a class="btn outline" href="devoluciones.php">Ver devoluciones</a></div></section><p class="muted">Los filtros de ubicación de este resumen siguen usando la ficha anterior. Para comprobar un inmueble ocupado en un contrato distinto, consulta <a href="contratos.php">Contratos → Movimientos</a>.</p><?php endif;?>
 <p class="muted">Aplicado incluye pagos y compensaciones asignados al periodo, aunque se hayan recibido en otro mes. Los ingresos recibidos solo incluyen ingresos ordinarios. Las fianzas sin liquidar muestran importes registrados, no una confirmación bancaria de custodia. Devoluciones calculadas históricas: <?=economy_euro($depositCalculated)?> (no acredita pago efectivo).</p>
 <section class="panel"><h3>Evolución de los últimos seis meses</h3><div style="display:grid;gap:14px"><?php foreach($months as $m=>$v):?><div><strong><?=e($m)?></strong><div style="display:grid;gap:4px;margin-top:4px"><div style="display:flex;align-items:center;gap:8px"><div style="height:12px;background:var(--blue);border-radius:8px;width:<?=max(0,$v['due']/$max*75)?>%"></div><small>A cobrar <?=economy_euro($v['due'])?></small></div><div style="display:flex;align-items:center;gap:8px"><div style="height:12px;background:var(--green);border-radius:8px;width:<?=max(0,$v['applied']/$max*75)?>%"></div><small>Aplicado <?=economy_euro($v['applied'])?></small></div></div></div><?php endforeach;?></div></section>
 <section class="panel"><h3>Situación por inquilino</h3><div class="table-wrap"><table><thead><tr><th>Inquilino</th><th>Unidad</th><th>A cobrar</th><th>Aplicado</th><th>Pendiente mes</th><th>Deuda anterior</th><th>Por revisar</th><th>Acciones</th></tr></thead><tbody>
