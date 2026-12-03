@@ -26,11 +26,12 @@ function render_topbar(string $page='dashboard'): void {
     })();
     </script>
     <header class="topbar app-topbar">
+        <button type="button" class="app-mobile-menu-button app-icon-button" data-mobile-menu aria-label="Abrir menú" aria-expanded="false" aria-controls="mobile-nav-links"><svg class="app-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
         <a class="brand app-topbar-brand" href="index.php?page=dashboard" aria-label="Resumen general">
             <?php app_render_logo((string)app_setting('logo_url','assets/logo.svg'),(string)app_setting('nombre_app','APP Alquileres'));?>
         </a>
         <div class="userbox app-topbar-tools">
-            <form method="get" action="index.php" class="app-topbar-filters" aria-label="Filtros del resumen y listados generales">
+            <form method="get" action="index.php" id="app-global-filters" class="app-topbar-filters" aria-label="Filtros del resumen y listados generales">
                 <input type="hidden" name="page" value="<?=e($page)?>">
                 <?php if($period!==''):?><input type="hidden" name="mes" value="<?=e($period)?>"><?php endif;?>
                 <span class="app-topbar-filter-caption"><?=$isIndex&&$page!=='dashboard'?'Filtrar listado':'Filtrar resumen'?></span>
@@ -48,9 +49,10 @@ function render_topbar(string $page='dashboard'): void {
                         <?php foreach($tenants as $t):?><option value="<?=(int)$t['id']?>" <?=$tenant===(int)$t['id']?'selected':''?>><?=e($t['nombre'])?></option><?php endforeach;?>
                     </select>
                 </div>
-                <noscript><button class="btn outline">Filtrar</button></noscript>
+                <button class="btn primary app-mobile-filter-submit" type="submit">Aplicar filtros</button><noscript><button class="btn outline">Filtrar</button></noscript>
             </form>
             <div class="app-topbar-account">
+                <button class="app-icon-button app-mobile-filter-toggle" type="button" aria-label="Filtros generales" title="Filtros generales" aria-expanded="false" aria-controls="app-global-filters"><?=app_icon('search')?></button>
                 <a class="app-icon-button" href="calendario.php?tab=avisos" title="Calendario y avisos" aria-label="Calendario y avisos"><?=app_icon('bell')?></a>
                 <select id="app-theme" class="app-theme-select" aria-label="Apariencia" title="Apariencia de la aplicación"><option value="light">Claro</option><option value="dark">Oscuro</option><option value="auto">Automático</option></select>
                 <a class="app-profile" href="perfil.php" title="Mi perfil · <?=e($user['nombre']??'')?>" aria-label="Mi perfil" <?=basename((string)($_SERVER['SCRIPT_NAME']??''))==='perfil.php'?'aria-current="page"':''?>>
@@ -63,8 +65,12 @@ function render_topbar(string $page='dashboard'): void {
     </header>
     <script>
     (()=>{const location=document.getElementById('global_location'),tenant=document.getElementById('global_tenant');
-    location.addEventListener('change',()=>{tenant.value='0';location.form.submit();});
-    tenant.addEventListener('change',()=>tenant.form.submit());})();
+    const mobile=window.matchMedia('(max-width:650px)'),header=document.querySelector('.app-topbar'),toggle=header.querySelector('.app-mobile-filter-toggle');
+    header.classList.add('mobile-filters-ready');
+    toggle.addEventListener('click',()=>{const open=header.classList.toggle('mobile-filters-open');toggle.setAttribute('aria-expanded',String(open));});
+    header.addEventListener('keydown',e=>{if(e.key==='Escape'&&header.classList.contains('mobile-filters-open')){header.classList.remove('mobile-filters-open');toggle.setAttribute('aria-expanded','false');toggle.focus();}});
+    location.addEventListener('change',()=>{tenant.value='0';if(!mobile.matches)location.form.submit();});
+    tenant.addEventListener('change',()=>{if(!mobile.matches)tenant.form.submit();});})();
     // Añadir iconos únicamente a etiquetas conocidas; nunca modifica nombres, valores o acciones de formulario.
     document.addEventListener('DOMContentLoaded',()=>{
         const icons=<?=json_encode(array_map('app_icon',array_combine(['plus','download','edit','search','close','save','trash','eye','check'],['plus','download','edit','search','close','save','trash','eye','check'])),JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT)?>;

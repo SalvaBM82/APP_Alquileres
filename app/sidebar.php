@@ -62,18 +62,54 @@ function render_sidebar(string $active): void {
             <?php foreach ($bottom as $item) $renderLink($item); ?>
         </div>
     </nav>
+    <button type="button" class="mobile-nav-shade" aria-label="Cerrar menú" hidden tabindex="-1"></button>
+    <nav class="mobile-quick-nav" aria-label="Accesos rápidos">
+        <?php foreach([['dashboard','index.php?page=dashboard','Inicio'],['cobros','cobros.php','Cobros'],['inquilinos','index.php?page=inquilinos','Inquilinos'],['calendario','calendario.php','Agenda']] as [$key,$href,$label]):?>
+            <a href="<?=e($href)?>" class="<?=$key===$active?'active':''?>" <?=$key===$active?'aria-current="page"':''?>><?=app_icon($key)?><span><?=e($label)?></span></a>
+        <?php endforeach;?>
+        <button type="button" data-mobile-menu aria-expanded="false" aria-controls="mobile-nav-links"><?=app_icon('dashboard')?><span>Más</span></button>
+    </nav>
     <script>
     (() => {
         const nav = document.querySelector('.sidebar');
         const button = nav.querySelector('.mobile-menu-toggle');
         const links = nav.querySelector('.mobile-nav-links');
-        const setOpen = open => {
+        const shade=document.querySelector('.mobile-nav-shade');
+        const triggers=Array.from(document.querySelectorAll('[data-mobile-menu]'));
+        const mobile=window.matchMedia('(max-width:650px)');
+        let previousFocus=null;
+        const setOpen = (open,restore=true) => {
+            open=open&&mobile.matches;
+            const wasOpen=nav.classList.contains('mobile-menu-open');
+            if(open&&!wasOpen)previousFocus=document.activeElement;
             nav.classList.toggle('mobile-menu-open',open);
-            button.setAttribute('aria-expanded',String(open));
+            document.documentElement.classList.toggle('mobile-nav-open',open);
+            shade.hidden=!open;
+            [button,...triggers].forEach(t=>t.setAttribute('aria-expanded',String(open)));
             button.querySelector('.toggle-label').textContent = open ? 'Cerrar menú' : 'Menú principal';
             button.querySelector('.toggle-icon').textContent = open ? '✕' : '☰';
+            if(open&&!wasOpen){
+                button.focus({preventScroll:true});
+                const active=links.querySelector('[aria-current="page"]');
+                if(active)links.scrollTop=Math.max(0,active.offsetTop-links.offsetTop-links.clientHeight/2);
+            }else if(!open&&wasOpen&&restore&&previousFocus&&mobile.matches)previousFocus.focus({preventScroll:true});
         };
+        document.documentElement.classList.add('app-mobile-nav-ready');
         button.addEventListener('click',()=>setOpen(!nav.classList.contains('mobile-menu-open')));
+        triggers.forEach(t=>t.addEventListener('click',()=>setOpen(!nav.classList.contains('mobile-menu-open'))));
+        shade.addEventListener('click',()=>setOpen(false));
+        if(mobile.addEventListener)mobile.addEventListener('change',()=>setOpen(false,false));
+        document.addEventListener('keydown',event=>{
+            if(!nav.classList.contains('mobile-menu-open'))return;
+            if(event.key==='Escape'){event.preventDefault();setOpen(false);return;}
+            if(event.key==='Tab'){
+                const focusable=[button,...links.querySelectorAll('a[href]')];
+                const index=focusable.indexOf(document.activeElement);
+                if(index<0||(event.shiftKey&&index===0)||(!event.shiftKey&&index===focusable.length-1)){
+                    event.preventDefault();focusable[event.shiftKey?focusable.length-1:0].focus();
+                }
+            }
+        });
         const desktop=nav.querySelector('.desktop-menu-toggle');
         const desktopViewport=window.matchMedia('(min-width:651px)');
         const compactViewport=window.matchMedia('(min-width:1000px)');
@@ -131,9 +167,9 @@ function render_sidebar(string $active): void {
         links.addEventListener('click',event=>{
             if(!event.target.closest('a'))return;
             saveScroll();
-            if(!desktopViewport.matches)setOpen(false);
+            if(!desktopViewport.matches)setOpen(false,false);
         });
-        nav.addEventListener('keydown',event=>{if(event.key==='Escape' && nav.classList.contains('mobile-menu-open')){setOpen(false);button.focus();}});
+        window.addEventListener('pageshow',()=>{if(mobile.matches)setOpen(false,false);});
     })();
     </script>
     <?php
