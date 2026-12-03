@@ -12,7 +12,7 @@ if($ready&&$_SERVER['REQUEST_METHOD']==='POST'){
   else{$pdo->prepare('INSERT INTO recordatorios(titulo,fecha,notas,usuario_id) VALUES(?,?,?,?)')->execute([$title,$date,$notes,management_actor()]);$id=(int)$pdo->lastInsertId();}
  }elseif($action==='toggle'&&$old)$pdo->prepare('UPDATE recordatorios SET realizado=? WHERE id=?')->execute([$old['realizado']?0:1,$id]);
  else throw new RuntimeException('Acción no válida.');
- management_audit($pdo,'recordatorios',$id,$action,$old,management_row($pdo,'recordatorios',$id));$pdo->commit();management_redirect('calendario.php?mes='.$month.'&tab='.$tab,'Recordatorio actualizado.');
+ management_audit($pdo,'recordatorios',$id,$action,$old,management_row($pdo,'recordatorios',$id));$pdo->commit();$_SESSION['gc_sync_pending']=true;management_redirect('calendario.php?mes='.$month.'&tab='.$tab,'Recordatorio actualizado.');
  }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();$error=$e instanceof PDOException?'No se pudo guardar.':$e->getMessage();}
 }
 management_head('Calendario y avisos','calendario','Vencimientos, contratos, mantenimiento y recordatorios.');management_message($error);if(!$ready){management_migration_notice();management_end();exit;}

@@ -8,7 +8,7 @@ $active=$gc&&$gc['enabled']&&gc_runtime_ready();
 .gc-box{padding:18px;border:1px solid var(--line);border-radius:10px;min-width:0}
 .gc-box h3{margin:0 0 12px}.gc-box p{overflow-wrap:anywhere}
 .gc-status{display:flex;align-items:center;gap:8px;font-weight:600}.gc-dot{width:9px;height:9px;border-radius:50%;background:#c78c34;flex:none}.gc-dot.ok{background:#399b67}
-.gc-check{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.gc-check{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.gc-check>span{flex:0 0 auto;max-width:45%}.gc-check>strong{min-width:0;text-align:right;overflow-wrap:anywhere}
 .gc-box ol{padding-left:22px;line-height:1.75}.gc-box input:not([type=checkbox]){width:100%;min-width:0}.gc-box .form-grid{grid-template-columns:minmax(0,1fr)}
 </style>
 <section class="panel">
@@ -18,8 +18,9 @@ $active=$gc&&$gc['enabled']&&gc_runtime_ready();
    <div class="gc-check"><span>Base de datos</span><strong><?=$schema?'Preparada':'Se prepara al conectar'?></strong></div>
    <div class="gc-check"><span>Extensiones PHP</span><strong><?=!$missing?'Disponibles':e(implode(', ',$missing)).' pendientes'?></strong></div>
    <div class="gc-check"><span>Calendario</span><strong><?=e($gc['calendar_id']??'Sin vincular')?></strong></div>
-   <div class="gc-check"><span>Última sincronización</span><strong><?=e($gc['last_sync']??'Nunca')?></strong></div>
-   <?php if(!empty($gc['last_error'])):?><p class="red"><?=e($gc['last_error'])?></p><?php endif;?>
+   <div class="gc-check"><span>Última sincronización</span><strong data-gc-last-sync><?=e($gc['last_sync']??'Nunca')?></strong></div>
+   <?php if($active):?><div class="gc-check"><span>Sincronización automática</span><strong data-gc-auto-status>Activa · comprobación cada minuto</strong></div><?php endif;?>
+   <p class="red" data-gc-auto-error <?=empty($gc['last_error'])?'hidden':''?>><?=e($gc['last_error']??'')?></p>
    <?php if($missing):?><p class="muted">Activa las extensiones indicadas en el menú PHP de WampServer y reinicia sus servicios.</p><?php endif;?>
    <?php if($active&&$manage):?><form method="post" action="google_calendar.php" class="actions"><?php management_csrf();?><button class="btn primary" name="action" value="sync">Sincronizar ahora</button><button class="btn outline" name="action" value="disconnect">Desconectar</button><?php if(!gc_is_service($gc)&&gc_configured()):?><button class="btn outline" name="action" value="connect">Renovar OAuth</button><?php endif;?></form><?php endif;?>
    <p><a href="https://calendar.google.com/" target="_blank" rel="noopener noreferrer">Abrir Google Calendar ↗</a></p>
@@ -38,5 +39,7 @@ $active=$gc&&$gc['enabled']&&gc_runtime_ready();
 </section>
 <section class="panel"><h2>Cómo obtener los datos</h2><div class="gc-layout">
  <div class="gc-box"><h3>1. Cuenta de servicio</h3><ol><li>En <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener noreferrer">Google Cloud → Credenciales</a>, habilita Calendar API y crea una cuenta de servicio.</li><li>En Claves, crea una clave JSON y descárgala.</li><li>Comparte el calendario de Google con el correo de la cuenta de servicio y selecciona <strong>Hacer cambios en eventos</strong>.</li></ol></div>
- <div class="gc-box"><h3>2. ID y sincronización</h3><ol><li>En Google Calendar, abre Configuración del calendario → Integrar el calendario.</li><li>Copia el ID completo y selecciona el JSON en el formulario.</li><li>Conecta y pulsa Sincronizar ahora.</li></ol><p class="muted">Usa un calendario dedicado a los alquileres. Los recordatorios propios y eventos simples se sincronizan en ambos sentidos, solo por fecha. Las series recurrentes y eventos con invitados no se importan. Los avisos automáticos de cobros y contratos se protegen. Para sincronización en segundo plano, programa scripts/google_calendar_sync.php cada cinco minutos.</p></div>
+ <div class="gc-box"><h3>2. ID y sincronización</h3><ol><li>En Google Calendar, abre Configuración del calendario → Integrar el calendario.</li><li>Copia el ID completo y selecciona el JSON en el formulario.</li><li>Conecta y la sincronización comienza automáticamente.</li></ol><p class="muted">Usa un calendario dedicado a los alquileres. Los recordatorios propios y eventos simples se sincronizan en ambos sentidos, solo por fecha. Las series recurrentes y eventos con invitados no se importan. Los avisos automáticos de cobros y contratos se protegen. Mientras la aplicación está abierta, se comprueban cambios cada minuto. Para sincronizar con el navegador cerrado, ejecuta una vez scripts/Activar-calendario.cmd en el servidor Windows.</p></div>
 </div></section>
+
+<?php if($active):?><section class="panel"><h2>Sincronización con el navegador cerrado</h2><p>En el ordenador que ejecuta WampServer, abre la carpeta <code>scripts</code> y ejecuta <strong>Activar-calendario.cmd</strong> una sola vez. Crea una tarea de Windows que sincroniza cada minuto mientras tu sesión de Windows esté iniciada y el servidor esté disponible. No se necesitan credenciales nuevas.</p><p class="muted">La opción Sincronizar ahora sigue disponible. El estado del navegador no confirma que la tarea de Windows esté instalada.</p></section><?php endif;?>

@@ -2,12 +2,27 @@
 require __DIR__.'/../app/bootstrap.php';require_login();require_once __DIR__.'/../app/google_calendar_setup.php';
 if(!management_can_edit()){http_response_code(403);exit('Sin permiso.');}
 $uid=management_actor();
+// Automatic synchronization is authenticated, CSRF protected and rate limited.
+if($_SERVER['REQUEST_METHOD']==='POST'&&($_POST['action']??'')==='auto_sync'){
+ verify_csrf();header('Content-Type: application/json; charset=utf-8');header('Cache-Control: no-store');
+ $pending=!empty($_SESSION['gc_sync_pending']);
+ $last=(int)($_SESSION['gc_auto_attempt']??0);
+ if(!$pending&&time()-$last<55){echo json_encode(['ok'=>true,'status'=>'throttled']);exit;}
+ $_SESSION['gc_auto_attempt']=time();unset($_SESSION['gc_sync_pending']);session_write_close();
+ try{
+  if(!gc_ready($pdo)||!gc_runtime_ready()||!($c=gc_connection($pdo,$uid))||!$c['enabled']){echo json_encode(['ok'=>true,'status'=>'disabled']);exit;}
+  $ran=gc_sync($pdo,$uid,$pending?0:55);
+  $c=gc_connection($pdo,$uid);
+  echo json_encode(['ok'=>true,'status'=>$ran?'synced':'recent','last_sync'=>$c['last_sync']??null,'last_error'=>$c['last_error']??null],JSON_UNESCAPED_UNICODE);
+ }catch(Throwable $e){http_response_code(503);echo json_encode(['ok'=>false,'status'=>'retry','message'=>$e instanceof PDOException?'No se pudo sincronizar.':$e->getMessage()],JSON_UNESCAPED_UNICODE);}
+ exit;
+}
 try{
  if($_SERVER['REQUEST_METHOD']==='POST'){
   verify_csrf();
   if(($_POST['action']??'')==='service_connect'){
    $name=gc_connect_service($pdo,$uid,$_POST,$_FILES['service_json']??[]);
-   management_redirect('calendario.php?tab=google','Calendario «'.$name.'» conectado. Pulsa Sincronizar ahora.');
+   $_SESSION['gc_sync_pending']=true;management_redirect('calendario.php?tab=google','Calendario «'.$name.'» conectado. La sincronización comienza automáticamente.');
   }
   if(($_POST['action']??'')==='prepare'){gc_prepare_schema($pdo);management_redirect('calendario.php?tab=google','Base de datos preparada.');}
   if(($_POST['action']??'')==='configure'){gc_store_config($pdo,$_POST);management_redirect('calendario.php?tab=google','Configuración guardada. Ya puedes conectar tu cuenta si las extensiones PHP están activas.');}
@@ -27,7 +42,7 @@ try{
   else{$cal=gc_api($t['access_token'],'calendars','POST',['summary'=>'APP Alquileres','timeZone'=>date_default_timezone_get()]);
   $pdo->prepare('INSERT INTO google_calendar_connections(usuario_id,calendar_id,refresh_secret) VALUES(?,?,?)')->execute([$uid,$cal['id'],gc_secret($t['refresh_token'])]);}
   }finally{gc_unlock($pdo,$uid);}
-  management_redirect('calendario.php?tab=google','Google Calendar conectado. Pulsa Sincronizar ahora.');
+  $_SESSION['gc_sync_pending']=true;management_redirect('calendario.php?tab=google','Google Calendar conectado. La sincronización comienza automáticamente.');
  }
  if($_SERVER['REQUEST_METHOD']!=='POST'){header('Location: calendario.php?tab=google');exit;}
  verify_csrf();$action=$_POST['action']??'';

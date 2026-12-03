@@ -120,10 +120,11 @@ function gc_lock(PDO $pdo,int $uid): void {
 function gc_unlock(PDO $pdo,int $uid): void {
  $q=$pdo->prepare('SELECT RELEASE_LOCK(?)');$q->execute(['app_alquileres_gc_'.$uid]);
 }
-function gc_sync(PDO $pdo,int $uid): void {
+function gc_sync(PDO $pdo,int $uid,int $minimumInterval=0): bool {
  gc_lock($pdo,$uid);
  try{
  $c=gc_connection($pdo,$uid);if(!$c||!$c['enabled'])throw new RuntimeException('Conecta Google Calendar primero.');
+ if($minimumInterval>0){$q=$pdo->prepare('SELECT TIMESTAMPDIFF(SECOND,last_sync,NOW()) FROM google_calendar_connections WHERE usuario_id=?');$q->execute([$uid]);$age=$q->fetchColumn();if($age!==null&&$age!==false&&(int)$age>=0&&(int)$age<$minimumInterval)return false;}
  if(!management_ready($pdo)||!contracts_ready($pdo)||!contract_economy_ready($pdo)||!economy_ready($pdo))throw new RuntimeException('Faltan migraciones de gestión.');
  $token=gc_access($c);if(!$token)throw new RuntimeException('Vuelve a autorizar Google.');
  $base='calendars/'.rawurlencode($c['calendar_id']).'/events';$remote=[];$page='';
@@ -171,6 +172,7 @@ function gc_sync(PDO $pdo,int $uid): void {
  }
  foreach($desired as $key=>$v)gc_api($token,$base,'POST',gc_payload($v,$key));
  $pdo->prepare('UPDATE google_calendar_connections SET last_sync=NOW(),last_error=NULL WHERE usuario_id=?')->execute([$uid]);
+ return true;
  }catch(Throwable $e){$pdo->prepare('UPDATE google_calendar_connections SET last_error=? WHERE usuario_id=?')->execute([$e instanceof PDOException?'Error de base de datos.':'No se pudo sincronizar. Revisa la autorización y la conexión.', $uid]);throw $e;}
  finally{gc_unlock($pdo,$uid);}
 }
