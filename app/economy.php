@@ -67,7 +67,7 @@ function economy_apply(PDO $pdo,int $tenant,int $income,array $amounts,int $user
     }
 }
 /** Liquidación conciliada: no interpreta el estado manual como un cobro. */
-function economy_deposit_plan(PDO $pdo,int $tenant,int $deposit,int $damage): array {
+function economy_deposit_plan(PDO $pdo,int $tenant,int $deposit,int $damage,int $contract=0): array {
     economy_lock_tenant($pdo,$tenant);
     $q=$pdo->prepare('SELECT id FROM cargos WHERE inquilino_id=? ORDER BY id FOR UPDATE');$q->execute([$tenant]);$q->fetchAll();
     $q=$pdo->prepare('SELECT id FROM ingresos WHERE inquilino_id=? ORDER BY id FOR UPDATE');$q->execute([$tenant]);$q->fetchAll();
@@ -77,7 +77,13 @@ function economy_deposit_plan(PDO $pdo,int $tenant,int $deposit,int $damage): ar
         if(economy_cents($income['importe'])!==economy_cents($income['aplicado']))throw new RuntimeException('Hay ingresos sin aplicar. Revisa Control de cobros antes de liquidar la fianza.');
     }
     $debt=0;$plan=[];$left=$deposit;
+    $links=[];
+    if($contract){
+      $q=$pdo->prepare('SELECT cc.cargo_id,cc.contrato_id FROM contrato_cargos cc JOIN cargos c ON c.id=cc.cargo_id WHERE c.inquilino_id=?');$q->execute([$tenant]);$links=$q->fetchAll(PDO::FETCH_KEY_PAIR);
+      foreach($charges as $c)if(!isset($links[$c['id']]))throw new RuntimeException('Hay cargos del inquilino sin contrato. Vincúlalos antes de liquidar.');
+    }
     foreach($charges as $c){
+        if($contract&&(int)$links[$c['id']]!==$contract)continue;
         if($c['naturaleza']==='REVISAR')throw new RuntimeException('Hay cargos sin clasificar. Revisa Control de cobros antes de liquidar la fianza.');
         if($c['naturaleza']!=='COBRAR')continue;
         $pending=economy_cents($c['importe'])-economy_cents($c['aplicado']);

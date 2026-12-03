@@ -21,6 +21,7 @@ function render_sidebar(string $active): void {
             ['cargos','index.php?page=cargos','📋','Cargos'],
             ['ingresos','index.php?page=ingresos','💶','Ingresos'],
             ['fianzas','index.php?page=fianzas','🔐','Fianzas'],
+            ['devoluciones','devoluciones.php','↩️','Devoluciones de fianzas'],
         ],
         'HERRAMIENTAS' => [
             ['estadisticas','estadisticas.php','📊','Estadísticas'],
