@@ -7,17 +7,18 @@ function backup_dir(): string {
     return realpath($dir)?:$dir;
 }
 function backup_local_name(string $name): bool {
-    return preg_match('/^(backup|uploaded)_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(?:-\d{8})?\.sql$/D',$name)===1;
+    return preg_match('/^(backup|uploaded)_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(?:-\d{8,9})?\.sql$/D',$name)===1;
 }
 function backup_managed_name(string $name): bool {
     return preg_match('/^backup_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}-\d{8}\.sql$/D',$name)===1;
 }
 function backup_remote_name(string $name): bool {
-    return preg_match('/^appalquileres_(?:backup|uploaded)_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(?:-\d{8})?\.sql\.[a-f0-9]{64}\.gz$/D',$name)===1;
+    return preg_match('/^appalquileres_(?:backup|uploaded)_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(?:-\d{8,9})?\.sql\.[a-f0-9]{64}\.gz$/D',$name)===1;
 }
-function backup_new_path(string $prefix='backup'): string {
+function backup_new_path(string $prefix='backup',bool $managed=false): string {
     if(!in_array($prefix,['backup','uploaded'],true))throw new LogicException('Prefijo no válido.');
-    do{$path=backup_dir().'/'.$prefix.'_'.date('Y-m-d_H-i-s').'-'.sprintf('%08d',random_int(0,99999999)).'.sql';}while(file_exists($path));
+    // 8 dígitos: programada y sujeta a retención. 9: manual, importada o previa a restaurar.
+    do{$suffix=$managed&&$prefix==='backup'?sprintf('%08d',random_int(0,99999999)):sprintf('%09d',random_int(0,999999999));$path=backup_dir().'/'.$prefix.'_'.date('Y-m-d_H-i-s').'-'.$suffix.'.sql';}while(file_exists($path));
     return $path;
 }
 function backup_existing(string $name): string {
@@ -100,8 +101,8 @@ function backup_db_command(PDO $pdo,bool $dump,?string $input,?string $output): 
         $cmd[]=$target['db'];backup_run($cmd,$input,$output);
     }finally{@unlink($opts);}
 }
-function backup_create(PDO $pdo): string {
-    $tmp=backup_temp();$path=backup_new_path();
+function backup_create(PDO $pdo,bool $managed=false): string {
+    $tmp=backup_temp();$path=backup_new_path('backup',$managed);
     try{
         backup_db_command($pdo,true,null,$tmp);
         if(!is_file($tmp)||filesize($tmp)<50||!rename($tmp,$path))throw new RuntimeException('El volcado SQL está vacío o no se pudo guardar.');
@@ -200,6 +201,12 @@ function backup_cloud_prune(array $c,array $s,string $newRemote): void {
     $managed=array_filter(array_keys($rows),fn($n)=>preg_match('/^appalquileres_backup_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}-\d{8}\.sql\./D',$n));
     rsort($managed,SORT_STRING);
     $keep=max(1,(int)$s['keep_remote']);$remove=array_slice($managed,$keep);
+    if($remove){
+        // No borrar generaciones anteriores si alguna de las que se conservarían no es recuperable.
+        $verify=backup_temp();
+        try{foreach(array_slice($managed,0,$keep) as $name){if($name!==$newRemote)backup_verify_remote($c,$name,$verify);}}
+        finally{@unlink($verify);}
+    }
     foreach($remove as $name){if($name===$newRemote)continue;backup_rclone($c,['deletefile',backup_cloud_path($c,$name)]);unset($rows[$name]);}
     // Borrar local SOLO si sigue existiendo una copia verificada en esta nube.
     $files=glob(backup_dir().'/backup_*.sql')?:[];rsort($files,SORT_STRING);
@@ -210,7 +217,18 @@ function backup_cloud_prune(array $c,array $s,string $newRemote): void {
         if(($r['scope']??'')!==backup_scope($c)||!isset($rows[$r['remote']??''])||($r['sha256']??'')!==hash_file('sha256',$f))continue;
         $eligible[]=$f;
     }
-    foreach(array_slice($eligible,max(1,(int)$s['keep_local'])) as $f){if(basename($f)===substr($newRemote,14,-68))continue;if(!unlink($f))throw new RuntimeException('No se pudo eliminar una copia local antigua.');@unlink($f.'.receipt.json');}
+    $localRemove=array_slice($eligible,max(1,(int)$s['keep_local']));
+    // Antes de eliminar SQL local, comprobar que su copia remota sigue siendo recuperable.
+    $verify=backup_temp();
+    try{
+        foreach($localRemove as $f){
+            if(basename($f)===substr($newRemote,14,-68))continue;
+            $r=backup_read_json(basename($f).'.receipt.json');
+            backup_verify_remote($c,$r['remote'],$verify);
+            if(!unlink($f))throw new RuntimeException('No se pudo eliminar una copia local antigua.');
+            @unlink($f.'.receipt.json');
+        }
+    }finally{@unlink($verify);}
 }
 function backup_job(PDO $pdo,bool $scheduled=false): string {
     $s=backup_settings();
@@ -219,12 +237,13 @@ function backup_job(PDO $pdo,bool $scheduled=false): string {
         $last=(int)(backup_state()['last_success']??0);
         if($last&&time()-$last<$hours*3600)return 'Todavía no corresponde generar una copia.';
     }
-    $path=backup_create($pdo);$message='Copia local creada: '.basename($path);
+    $message='No se ha podido generar la copia local.';
     try{
+        $path=backup_create($pdo,$scheduled);$message='Copia local creada: '.basename($path);
         if($s['enabled']){
             $c=backup_cloud_checked();$remote=backup_cloud_upload($c,$path);$message.=' · nube verificada';
-            backup_cloud_prune($c,$s,$remote);
+            if($scheduled)backup_cloud_prune($c,$s,$remote);
         }
         backup_event('OK',$message,['last_success'=>time()]);return $message;
-    }catch(Throwable $e){backup_event('ERROR',$message.' · fallo de nube o retención: '.$e->getMessage());throw new RuntimeException($message.'. Error remoto: '.$e->getMessage(),0,$e);}
+    }catch(Throwable $e){backup_event('ERROR',$message.' · '.$e->getMessage());throw new RuntimeException($message.' '.$e->getMessage(),0,$e);}
 }

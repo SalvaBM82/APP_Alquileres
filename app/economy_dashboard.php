@@ -12,8 +12,11 @@ $olderLink='estadisticas.php?'.http_build_query(['ubicacion_id'=>$globalLocation
 $depositOpen=0;$depositCalculated=0;
 if((current_user()['rol']??'')==='ADMIN'){
  require_once __DIR__.'/backup_service.php';
- try{$backupAlert=backup_state();}catch(Throwable $ex){$backupAlert=['status'=>'ERROR','message'=>'No se puede leer el estado de las copias.'];}
- if(($backupAlert['status']??'')==='ERROR'):?><div class="notice error">Última operación de copias con error. <a href="backup.php">Revisar copias de seguridad</a>.</div><?php endif;
+ try{
+  $backupAlert=backup_state();$backupPrefs=backup_settings();$backupHeartbeat=(int)(backup_read_json('.cloud-heartbeat.json')['at']??0);
+  $backupStale=(int)$backupPrefs['hours']>0&&(!$backupHeartbeat||time()-$backupHeartbeat>7200);
+ }catch(Throwable $ex){$backupAlert=['status'=>'ERROR','message'=>'No se puede leer el estado de las copias.'];$backupStale=false;}
+ if(($backupAlert['status']??'')==='ERROR'||$backupStale):?><div class="notice error"><?=$backupStale?'No se detecta la tarea programada de copias en las últimas dos horas.':'Última operación de copias con error.'?> <a href="backup.php">Revisar copias de seguridad</a>.</div><?php endif;
 }$refundPending=0;$refundUnknown=0;
 if(contract_economy_ready($pdo)){
  $depositIds=array_fill_keys(array_column($data['deposits'],'id'),true);

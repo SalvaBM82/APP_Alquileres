@@ -1,6 +1,6 @@
 <?php
 require __DIR__.'/../app/bootstrap.php';require_admin();require_once __DIR__.'/../app/backup_service.php';
-$msg='';$err='';$remoteRows=null;$settings=backup_settings();
+$msg=(string)($_SESSION['backup_flash']??'');unset($_SESSION['backup_flash']);$err='';$remoteRows=null;$settings=backup_settings();
 if($_SERVER['REQUEST_METHOD']==='POST'){
  verify_csrf();$action=$_POST['action']??'';
  try{
@@ -20,7 +20,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     $name=backup_cloud_fetch(backup_cloud_checked(),(string)($_POST['name']??''));$msg='Copia recuperada y verificada: '.$name.'. Está guardada localmente, todavía no restaurada.';backup_event('OK','Recuperación verificada: '.$name);
    }elseif($action==='remote_delete'){
     if(($_POST['confirmacion']??'')!=='BORRAR')throw new RuntimeException('Escribe BORRAR para eliminar de la nube.');
-    $c=backup_cloud_checked();$name=(string)($_POST['name']??'');backup_rclone($c,['deletefile',backup_cloud_path($c,$name)]);$remoteRows=backup_cloud_list($c);$msg='Copia remota eliminada. No se ha borrado ningún archivo local.';
+    $c=backup_cloud_checked();$name=(string)($_POST['name']??'');if(!backup_remote_name($name))throw new RuntimeException('Copia remota no válida.');backup_rclone($c,['deletefile',backup_cloud_path($c,$name)]);$remoteRows=backup_cloud_list($c);$msg='Copia remota eliminada. No se ha borrado ningún archivo local.';
    }elseif($action==='delete'){
     $path=backup_existing((string)($_POST['name']??''));if(!unlink($path))throw new RuntimeException('No se pudo eliminar la copia.');@unlink($path.'.receipt.json');$msg='Copia local eliminada. La copia remota no cambia.';
    }elseif($action==='restore'){
@@ -34,9 +34,11 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     $msg='Archivo guardado: '.basename($path).'. Comprueba su contenido antes de restaurar desde el listado.';
    }else throw new RuntimeException('Operación no válida.');
   });
+  if($action!=='create'&&$action!=='list'&&$action!=='send'&&$action!=='fetch'){try{backup_lock(fn()=>backup_event('OK',$msg));}catch(Throwable $ignored){}}
+  if($action!=='list'&&$action!=='remote_delete'){$_SESSION['backup_flash']=$msg;header('Location: backup.php');exit;}
  }catch(Throwable $ex){$err=$ex->getMessage();if($action!=='create'){try{backup_lock(fn()=>backup_event('ERROR','Operación de copias: '.$err));}catch(Throwable $ignored){}}}
 }
-$state=backup_state();$files=array_values(array_filter(glob(backup_dir().'/*.sql')?:[],fn($f)=>backup_local_name(basename($f))&&!is_link($f)));usort($files,fn($a,$b)=>filemtime($b)<=>filemtime($a));
+$state=backup_state();$heartbeat=(int)(backup_read_json('.cloud-heartbeat.json')['at']??0);$files=array_values(array_filter(glob(backup_dir().'/*.sql')?:[],fn($f)=>backup_local_name(basename($f))&&!is_link($f)));usort($files,fn($a,$b)=>filemtime($b)<=>filemtime($a));
 $configured=is_file(__DIR__.'/../config/backup-cloud.local.php');
 $logPath=backup_dir().'/.cloud-history.log';$history=is_file($logPath)?array_slice(file($logPath,FILE_IGNORE_NEW_LINES)?:[],-15):[];
 ?><!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Copias de seguridad · <?=e(app_setting('nombre_app','APP Alquileres'))?></title><link rel="icon" href="assets/favicon.svg"><link rel="stylesheet" href="assets/app.css"><style>:root{--blue:<?=e(app_setting('color_principal','#2859a6'))?>}.backup-name{overflow-wrap:anywhere;max-width:460px}.backup-log{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}.backup-check{width:auto!important}</style></head>
@@ -51,11 +53,12 @@ $logPath=backup_dir().'/.cloud-history.log';$history=is_file($logPath)?array_sli
 <div class="full"><label><input class="backup-check" type="checkbox" name="enabled" <?=$settings['enabled']?'checked':''?>> Subir automáticamente las nuevas copias a la nube cifrada</label></div>
 <div><label>Frecuencia automática</label><select name="hours"><?php foreach([0=>'Solo manual',4=>'Cada 4 horas',8=>'Cada 8 horas',12=>'Cada 12 horas',24=>'Diaria',168=>'Semanal'] as $v=>$label):?><option value="<?=$v?>" <?=(int)$settings['hours']===$v?'selected':''?>><?=e($label)?></option><?php endforeach;?></select></div>
 <div><label>Copias locales verificadas a conservar</label><input type="number" name="keep_local" min="1" max="365" required value="<?=(int)$settings['keep_local']?>"></div><div><label>Copias remotas a conservar</label><input type="number" name="keep_remote" min="1" max="365" required value="<?=(int)$settings['keep_remote']?>"></div>
-<div class="full"><label><input class="backup-check" type="checkbox" name="prune" <?=$settings['prune']?'checked':''?>> Activar retención automática (elimina copias antiguas gestionadas)</label><small>Solo después de verificar una copia nueva. Las copias locales sin respaldo confirmado no se eliminan. La retención puede conservar más archivos por seguridad.</small></div>
+<div class="full"><label><input class="backup-check" type="checkbox" name="prune" <?=$settings['prune']?'checked':''?>> Activar retención automática (elimina copias antiguas gestionadas)</label><small>Solo tras una copia programada verificada. Las manuales, importadas y previas a restaurar se conservan; las programadas sin respaldo remoto comprobado no se eliminan. Puede conservar más archivos por seguridad.</small></div>
 <div class="full"><button class="btn primary">Guardar configuración</button></div></form>
+<?php if($settings['hours']):?><p class="muted">Última ejecución del programador: <?=$heartbeat?e(date('d/m/Y H:i',$heartbeat)):'No detectada'?><?php if(!$heartbeat||time()-$heartbeat>7200):?> · <strong>Comprueba el Programador de tareas de Windows.</strong><?php endif;?></p><?php endif;?>
 <p class="muted">Para ejecutar sin abrir la aplicación, configura el Programador de tareas de Windows cada hora con PHP CLI y scripts/backup.php. La frecuencia elegida se comprueba en cada ejecución. El equipo y la base de datos deben estar disponibles. <a href="ayuda.php#backups">Instrucciones</a>.</p></section>
 <section class="panel"><div class="page-head"><h2>Copias locales</h2><small>Restaurar crea una copia local previa automáticamente.</small></div><div class="table-wrap"><table><thead><tr><th>Archivo</th><th>Fecha</th><th>Tamaño</th><th>Acciones</th></tr></thead><tbody>
-<?php foreach($files as $f):?><tr><td class="backup-name"><?=e(basename($f))?><?php if(is_file($f.'.receipt.json')):?><br><small>Subida verificada anteriormente (consulta la nube para confirmar que sigue allí).</small><?php endif;?></td><td><?=date('d/m/Y H:i',filemtime($f))?></td><td><?=number_format(filesize($f)/1024,1,',','.')?> KB</td><td><div class="actions"><a class="btn outline" href="download_backup.php?name=<?=rawurlencode(basename($f))?>">Descargar</a>
+<?php foreach($files as $f):?><tr><td class="backup-name"><?=e(basename($f))?><br><small><?=backup_managed_name(basename($f))?'Programada':'Manual / importada / previa'?></small><?php if(is_file($f.'.receipt.json')):?><br><small>Subida verificada anteriormente (consulta la nube para confirmar que sigue allí).</small><?php endif;?></td><td><?=date('d/m/Y H:i',filemtime($f))?></td><td><?=number_format(filesize($f)/1024,1,',','.')?> KB</td><td><div class="actions"><a class="btn outline" href="download_backup.php?name=<?=rawurlencode(basename($f))?>">Descargar</a>
 <?php foreach(['send'=>'Subir y verificar','delete'=>'Borrar local'] as $a=>$label):?><form method="post" <?=$a==='delete'?'onsubmit="return confirm(\'¿Eliminar solo la copia local?\')"':''?>><input type="hidden" name="csrf" value="<?=e(csrf_token())?>"><input type="hidden" name="name" value="<?=e(basename($f))?>"><button class="btn <?=$a==='delete'?'danger':'outline'?>" name="action" value="<?=$a?>"><?=e($label)?></button></form><?php endforeach;?>
 <form method="post" class="actions" onsubmit="return confirm('¿Restaurar esta copia? Se creará un respaldo previo, pero los datos actuales pueden cambiar.')"><input type="hidden" name="csrf" value="<?=e(csrf_token())?>"><input type="hidden" name="name" value="<?=e(basename($f))?>"><input name="confirmacion" placeholder="RESTAURAR" required><button class="btn primary" name="action" value="restore">Restaurar</button></form></div></td></tr><?php endforeach;?><?php if(!$files):?><tr><td colspan="4">No hay copias locales.</td></tr><?php endif;?></tbody></table></div></section>
 <section class="panel"><div class="page-head"><h2>Copias en la nube</h2><form method="post"><input type="hidden" name="csrf" value="<?=e(csrf_token())?>"><button class="btn outline" name="action" value="list">Consultar / actualizar nube</button></form></div>
