@@ -64,7 +64,7 @@ function render_sidebar(string $active): void {
     </nav>
     <button type="button" class="mobile-nav-shade" aria-label="Cerrar menú" hidden tabindex="-1"></button>
     <nav class="mobile-quick-nav" aria-label="Accesos rápidos">
-        <?php foreach([['dashboard','index.php?page=dashboard','Inicio'],['cobros','cobros.php','Cobros'],['inquilinos','index.php?page=inquilinos','Inquilinos'],['calendario','calendario.php','Agenda']] as [$key,$href,$label]):?>
+        <?php foreach([['dashboard','index.php?page=dashboard','Inicio'],['cobros','cobros.php','Cobros'],['inquilinos','index.php?page=inquilinos','Inquilinos'],['calendario','calendario.php?tab=agenda','Agenda']] as [$key,$href,$label]):?>
             <a href="<?=e($href)?>" class="<?=$key===$active?'active':''?>" <?=$key===$active?'aria-current="page"':''?>><?=app_icon($key)?><span><?=e($label)?></span></a>
         <?php endforeach;?>
         <button type="button" data-mobile-menu aria-expanded="false" aria-controls="mobile-nav-links"><?=app_icon('dashboard')?><span>Más</span></button>

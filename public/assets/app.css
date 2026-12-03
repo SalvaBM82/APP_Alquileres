@@ -620,3 +620,37 @@ html[data-app-theme="dark"] img.app-logo-dark,html[data-app-theme="dark"] .app-t
 }
 @media(max-width:360px){.app-topbar-account>a.app-icon-button{display:none}.app-topbar .app-topbar-brand img{height:36px!important}}
 @media print{.mobile-quick-nav,.mobile-nav-shade,.app-mobile-menu-button,.app-mobile-filter-toggle,.mobile-table-hint{display:none!important}}
+
+
+/* Mobile lists: preserve the DOM, original controls, and desktop table layout. */
+[data-app-install][hidden]{display:none!important}
+.mobile-calendar-agenda{display:none}
+@media(max-width:650px){
+ .content .table-wrap:has(>table.app-mobile-cards){border:0;background:transparent;overflow:visible}
+ .content .table-wrap>table.app-mobile-cards{display:block;width:100%;min-width:0!important;border:0;background:transparent}
+ .content table.app-mobile-cards thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ .content table.app-mobile-cards tbody{display:grid;gap:10px;width:100%}
+ .content table.app-mobile-cards tbody tr{display:grid;gap:0;min-width:0;border:1px solid var(--line);border-radius:11px;background:var(--surface);padding:6px 12px;box-shadow:var(--shadow-soft)}
+ .content table.app-mobile-cards tbody td,.content table.app-mobile-cards tbody td.actions{display:block!important;position:relative;width:auto!important;min-width:0!important;max-width:100%;padding:8px 0!important;white-space:normal!important;text-align:left!important;border:0;border-bottom:1px solid var(--line);overflow-wrap:anywhere;box-shadow:none!important}
+ .content table.app-mobile-cards tbody td:last-child{border-bottom:0}
+ .content table.app-mobile-cards tbody td::before{content:attr(data-mobile-label);display:block;color:var(--muted);font-size:11px;font-weight:650;margin-bottom:3px}
+ .content table.app-mobile-cards tbody td form{max-width:100%;margin:4px 0}
+ .content table.app-mobile-cards tbody td .btn,.content table.app-mobile-cards tbody td button.btn{min-height:44px!important;font-size:13px!important;padding:8px 11px!important;white-space:normal}
+ .content table.app-mobile-cards tbody td select{width:100%;max-width:100%;min-height:44px}
+ .content table.app-mobile-cards tbody td input[type=checkbox]{width:22px!important;height:22px!important}
+ .content table.app-mobile-cards.mobile-cards-interactive-head thead{position:static;clip-path:none;width:auto;height:auto;overflow:visible;white-space:normal;margin-bottom:8px}
+ .content table.app-mobile-cards.mobile-cards-interactive-head thead tr{display:flex;align-items:center;gap:8px;padding:8px;border:1px solid var(--line);border-radius:9px;background:var(--surface-soft)}
+ .content table.app-mobile-cards.mobile-cards-interactive-head thead th{padding:0;background:none;border:0;min-width:0}
+ .content table.app-mobile-cards.mobile-cards-interactive-head thead th:not(:has(input,button,select,a)){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .content table.app-mobile-cards.mobile-cards-interactive-head thead th:has(input[type=checkbox]){display:flex;align-items:center;gap:10px;min-height:40px}
+ .content table.app-mobile-cards.mobile-cards-interactive-head thead th:has(input[type=checkbox])::after{content:'Seleccionar todos';font-size:13px;color:var(--ink)}
+ .mobile-calendar-agenda{display:block;margin-top:16px}
+ .mobile-calendar-agenda .mobile-agenda-entry{display:block;border:1px solid var(--line);border-radius:9px;padding:12px;margin:8px 0;color:var(--ink);background:var(--surface-soft)}
+ .mobile-calendar-agenda .mobile-agenda-entry strong,.mobile-calendar-agenda .mobile-agenda-entry small{display:block}
+ .mobile-calendar-agenda .mobile-agenda-entry small{color:var(--muted);margin-top:4px}
+ .mobile-calendar-agenda .mobile-agenda-entry.late strong{color:var(--red)}
+ .mobile-wide-table table{min-width:1200px}
+ .mobile-wide-table th:first-child,.mobile-wide-table td:first-child{position:sticky;left:0;z-index:1;min-width:140px;max-width:160px;background:var(--surface)}
+ .mobile-wide-table th:first-child{background:var(--surface-soft)}
+}
+@media print{.mobile-calendar-agenda{display:none!important}}
