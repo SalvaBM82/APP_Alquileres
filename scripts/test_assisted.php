@@ -35,3 +35,8 @@ $p=assisted_plan($nov,[$rent],[],[],'2026-12-03');ac_check(!$p['payments'],'No c
 $c=$nov[0];$c['naturaleza']='COBRAR';$c['estado_pago']='PAGADO';ac_check(economy_charge_state($c)==='Sin conciliar (marcado pagado)','Marca antigua no equivale a dinero aplicado');
 $c['aplicado']='225.00';ac_check(economy_charge_state($c)==='Parcial','Pago parcial');
 $c['aplicado']='450.00';ac_check(economy_charge_state($c)==='Pagado','Pago completo');
+
+$p=assisted_plan($charges,$incomes,[],[],'2026-12-03');
+$scoped=assisted_scope($p,2026,11,false);
+ac_check(count($scoped['classification'])===1&&!$scoped['payments'],'Revisión de noviembre no confirma diciembre');
+ac_check(assisted_scope($p,2026,11,true)===$p,'Historial completo solo cuando se solicita');

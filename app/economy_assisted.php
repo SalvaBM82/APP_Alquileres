@@ -49,7 +49,7 @@ function assisted_plan(array $charges,array $incomes,array $templates,array $pro
         elseif(!isset($months[$period]))$reason='No hay cargos de ese mes';
         elseif($months[$period]['uncertain'])$reason='Hay cargos sin clasificar o inconsistentes en ese mes';
         elseif(count($months[$period]['links'])>1)$reason='Más de un contrato o vinculación ambigua en ese mes';
-        if($reason!==''){$plan['skipped'][]=['id'=>$id,'date'=>$i['fecha'],'concept'=>$i['concepto'],'available'=>$available,'reason'=>$reason];continue;}
+        if($reason!==''){$plan['skipped'][]=['id'=>$id,'date'=>$i['fecha'],'concept'=>$i['concepto'],'available'=>$available,'period'=>$period,'reason'=>$reason];continue;}
         $left=$available;$items=[];
         foreach($months[$period]['charges'] as $cid=>&$c){
             if($types&&!in_array($c['type'],$types,true))continue;
@@ -58,7 +58,7 @@ function assisted_plan(array $charges,array $incomes,array $templates,array $pro
             if(!$left)break;
         }unset($c);
         if($items)$plan['payments'][$id]=['id'=>$id,'date'=>$i['fecha'],'concept'=>$i['concepto'],'period'=>$period,'source'=>$resolution['source'],'conflict'=>$resolution['conflict'],'previously_applied'=>economy_cents($i['aplicado']),'available'=>$available,'applied'=>$available-$left,'left'=>$left,'items'=>$items];
-        else $plan['skipped'][]=['id'=>$id,'date'=>$i['fecha'],'concept'=>$i['concepto'],'available'=>$available,'reason'=>'No hay deuda del concepto disponible en ese mes'];
+        else $plan['skipped'][]=['id'=>$id,'date'=>$i['fecha'],'concept'=>$i['concepto'],'available'=>$available,'period'=>$period,'reason'=>'No hay deuda del concepto disponible en ese mes'];
     }
     return $plan;
 }
@@ -108,4 +108,17 @@ function assisted_apply_new_income(PDO $pdo,int $tenant,int $income,string $peri
     $plan['classification']=array_filter($plan['classification'],static fn($c)=>$c['period']===$period);
     assisted_confirm($pdo,$tenant,$plan,true,false,$actor);
     return $payment['applied'];
+}
+
+
+/** La revisión de una mensualidad no confirma movimientos de otros periodos. */
+function assisted_scope(array $plan,int $year,int $month,bool $history): array {
+    if($history)return $plan;
+    $matches=static fn(array $r):bool=>$month?($r['period']??'')===sprintf('%04d-%02d',$year,$month):substr($r['period']??'',0,4)===(string)$year;
+    $plan['classification']=array_filter($plan['classification'],$matches);
+    $plan['payments']=array_filter($plan['payments'],$matches);
+    $plan['skipped']=array_values(array_filter($plan['skipped'],static fn($r)=>empty($r['period'])||$matches($r)));
+    $ids=array_fill_keys(array_column($plan['classification'],'template'),true);
+    $plan['rules']=array_filter($plan['rules'],static fn($r)=>isset($ids[$r['id']]));
+    return $plan;
 }
