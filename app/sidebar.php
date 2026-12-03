@@ -16,6 +16,7 @@ function render_sidebar(string $active): void {
             ['contratos','contratos.php','📄','Contratos'],
             ['propietarios','propietarios.php','👤','Propietarios'],
             ['documentos','documentos.php','📁','Documentos'],
+            ['incidencias','incidencias.php','🔧','Incidencias'],
         ],
         'ECONOMÍA' => [
             ['cobros','cobros.php','💳','Control de cobros'],
@@ -24,6 +25,7 @@ function render_sidebar(string $active): void {
             ['ingresos','index.php?page=ingresos','💶','Ingresos'],
             ['fianzas','index.php?page=fianzas','🔐','Fianzas'],
             ['devoluciones','devoluciones.php','↩️','Devoluciones de fianzas'],
+            ['recibos','recibos.php','🧾','Recibos'],
         ],
         'HERRAMIENTAS' => [
             ['estadisticas','estadisticas.php','📊','Estadísticas'],
