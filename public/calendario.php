@@ -4,6 +4,8 @@ $ready=management_ready($pdo);$manage=management_can_edit();$error='';$month=eco
 require_once __DIR__.'/../app/tabs.php';
 $tabs=[];foreach(['calendario'=>'Calendario','avisos'=>'Avisos pendientes','agenda'=>'Agenda del mes','recordatorios'=>'Recordatorios','google'=>'Google Calendar'] as $key=>$label)$tabs[$key]=[$label,'calendario.php?'.http_build_query(['mes'=>$month,'tab'=>$key])];
 $tab=app_tab($tabs,'calendario');
+$showCompleted=($_GET['realizados']??'')==='1';
+$returnUrl='calendario.php?'.http_build_query(['mes'=>$month,'tab'=>$tab]+($showCompleted?['realizados'=>1]:[]));
 $scheduleReady=$ready&&calendar_schedule_ready($pdo);
 if($ready&&$_SERVER['REQUEST_METHOD']==='POST'&&($_POST['action']??'')==='prepare_schedule'){
  verify_csrf();try{calendar_prepare_schedule($pdo);$_SESSION['gc_sync_pending']=true;management_redirect('calendario.php?mes='.$month.'&tab='.$tab,'Calendario actualizado. Horarios disponibles.');}
@@ -17,9 +19,13 @@ if($ready&&$scheduleReady&&$_SERVER['REQUEST_METHOD']==='POST'&&($_POST['action'
   $fields=[$title,$date,$notes,$end,$startUtc,$endUtc,$place];
   if($id)$pdo->prepare('UPDATE recordatorios SET titulo=?,fecha=?,notas=?,fecha_fin=?,inicio_utc=?,fin_utc=?,ubicacion_evento=? WHERE id=?')->execute(array_merge($fields,[$id]));
   else{$pdo->prepare('INSERT INTO recordatorios(titulo,fecha,notas,fecha_fin,inicio_utc,fin_utc,ubicacion_evento,usuario_id) VALUES(?,?,?,?,?,?,?,?)')->execute(array_merge($fields,[management_actor()]));$id=(int)$pdo->lastInsertId();}
- }elseif($action==='toggle'&&$old)$pdo->prepare('UPDATE recordatorios SET realizado=? WHERE id=?')->execute([$old['realizado']?0:1,$id]);
+  }elseif($action==='toggle'&&$old)$pdo->prepare('UPDATE recordatorios SET realizado=? WHERE id=?')->execute([$old['realizado']?0:1,$id]);
+ elseif($action==='delete'&&$old){
+  // Keep the Google link until the remote deletion has succeeded.
+  $pdo->prepare('DELETE FROM recordatorios WHERE id=?')->execute([$id]);
+ }
  else throw new RuntimeException('Acción no válida.');
- management_audit($pdo,'recordatorios',$id,$action,$old,management_row($pdo,'recordatorios',$id));$pdo->commit();$_SESSION['gc_sync_pending']=true;management_redirect('calendario.php?mes='.$month.'&tab='.$tab,'Recordatorio actualizado.');
+ management_audit($pdo,'recordatorios',$id,$action,$old,$action==='delete'?null:management_row($pdo,'recordatorios',$id));$pdo->commit();$_SESSION['gc_sync_pending']=true;management_redirect($returnUrl,$action==='delete'?'Recordatorio eliminado.':'Recordatorio actualizado.');
  }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();$error=$e instanceof PDOException?'No se pudo guardar.':$e->getMessage();}
 }
 if(!$ready){if(isset($_GET['gc_revision'])){http_response_code(503);exit;}management_head('Calendario y avisos','calendario','Vencimientos, contratos, mantenimiento y recordatorios.');management_message($error);if(!$ready){management_migration_notice();management_end();exit;}}
@@ -28,6 +34,8 @@ $events=calendar_events($pdo,$from,$to);$late=calendar_events($pdo,$today,$today
  while($day<=$last){$copy=$r;if($day!==($r['date_start']??$r['date']))$copy['clock']='';$byDay[(int)substr($day,8,2)][]=$copy;$day=(new DateTimeImmutable($day))->modify('+1 day')->format('Y-m-d');}
 }
 $reminders=$pdo->query('SELECT * FROM recordatorios ORDER BY realizado,fecha,id')->fetchAll();
+$visibleReminders=$showCompleted?$reminders:array_values(array_filter($reminders,static fn($r)=>!(int)$r['realizado']));
+$completedCount=count($reminders)-count(array_filter($reminders,static fn($r)=>!(int)$r['realizado']));
  // Compare only the data used by the current view, independent of fetch ordering.
  $revisionRows=$tab==='recordatorios'?$reminders:array_merge($tab==='avisos'?$late:$events,$reminders);
  $revisionParts=array_map(static fn($r)=>hash('sha256',serialize($r)),$revisionRows);sort($revisionParts,SORT_STRING);
@@ -41,7 +49,7 @@ $reminders=$pdo->query('SELECT * FROM recordatorios ORDER BY realizado,fecha,id'
 ?>
 <?php render_app_tabs($tabs,$tab,'Calendario y avisos');?>
 <?php if(!$scheduleReady):?><section class="panel"><h2>Actualizar calendario</h2><p>Prepara los campos de horarios y ubicación. Los recordatorios anteriores se conservan; Google podrá recuperar sus horarios en la siguiente sincronización.</p><?php if((current_user()['rol']??'')==='ADMIN'):?><form method="post" class="actions"><?php management_csrf();?><button class="btn primary" name="action" value="prepare_schedule">Actualizar calendario</button></form><?php else:?><p class="muted">Un administrador debe realizar la actualización.</p><?php endif;?></section><?php endif;?>
-<?php if($tab!=='google'):?><span hidden data-gc-calendar-revision="<?=e($revision)?>" data-gc-refresh-url="<?=e('calendario.php?'.http_build_query(['mes'=>$month,'tab'=>$tab,'gc_revision'=>1]))?>"></span><?php endif;?>
+<?php if($tab!=='google'):?><span hidden data-gc-calendar-revision="<?=e($revision)?>" data-gc-refresh-url="<?=e('calendario.php?'.http_build_query(['mes'=>$month,'tab'=>$tab,'gc_revision'=>1]+($showCompleted?['realizados'=>1]:[])))?>"></span><?php endif;?>
 <?php if($tab!=='google'):?><section class="panel"><div class="page-head"><h2>Periodo de consulta</h2><div class="actions"><a class="btn outline" href="calendario.php?mes=<?=$first->modify('-1 month')->format('Y-m')?>&amp;tab=<?=e($tab)?>">←</a><form method="get" class="actions"><input type="hidden" name="tab" value="<?=e($tab)?>"><input type="month" name="mes" value="<?=e($month)?>" required><button class="btn outline">Consultar</button></form><a class="btn outline" href="calendario.php?mes=<?=$first->modify('+1 month')->format('Y-m')?>&amp;tab=<?=e($tab)?>">→</a><?php if($manage&&$scheduleReady):?><button type="button" class="btn primary" data-calendar-new>Recordatorio</button><?php endif;?></div></div></section><?php endif;?><?php if($tab==='calendario'):?><section class="panel"><h2>Vencimientos y citas</h2>
 <?php if($manage&&$scheduleReady):?><p class="muted">Doble clic en un día para crear una cita. Pulsa sobre una cita para editarla. También puedes pulsar el número del día para añadir una.</p><?php endif;?>
 <style>
@@ -77,7 +85,7 @@ for($day=1;$day<=(int)$first->format('t');$day++):$date=$month.'-'.str_pad((stri
 <?php if($editable):?></button><?php else:?></a><?php endif;endforeach;if(!$events):?><p class="muted">No hay acontecimientos en este mes.</p><?php endif;?></div><p class="muted mgmt-note">Los vencimientos económicos se calculan solo para cargos clasificados y vinculados a un contrato. Las aplicaciones actuales reducen el saldo; revisa ingresos sin asignar antes de considerar un impago confirmado. Los vencimientos de días 29–31 se ajustan al último día del mes.</p></section>
 <?php elseif($tab==='avisos'||$tab==='agenda'):$title=$tab==='avisos'?'Avisos anteriores pendientes':'Agenda del mes';$rows=$tab==='avisos'?$late:$events;?><section class="panel"><h2><?=e($title)?></h2><div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Aviso</th><th>Detalle</th></tr></thead><tbody><?php foreach($rows as $r):?><tr><td class="<?=$r['late']?'red':''?>"><?=e($r['date'])?></td><td><?php if($manage&&$scheduleReady&&!empty($r['reminder_id'])):?><button type="button" class="btn outline" data-mgmt-open="reminder-<?=(int)$r['reminder_id']?>"><?=e($r['label'])?></button><?php else:?><a href="<?=e($r['url'])?>"><?=e($r['label'])?></a><?php endif;?></td><td><?=e($r['detail'])?></td></tr><?php endforeach;?><?php if(!$rows):?><tr><td colspan="3">No hay avisos.</td></tr><?php endif;?></tbody></table></div></section>
 <?php elseif($tab==='google'):require __DIR__.'/../app/google_calendar_view.php';?>
-<?php elseif($tab==='recordatorios'):?><section class="panel" id="recordatorios"><h2>Recordatorios manuales</h2><p class="muted">Úsalos también para devoluciones de fianza u otras fechas acordadas que no tienen un vencimiento automático.</p><div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Recordatorio</th><th>Estado</th><th>Acciones</th></tr></thead><tbody><?php foreach($reminders as $r):?><tr><td><?=e(calendar_reminder_when($r))?></td><td><?=e($r['titulo'])?><br><small><?=e(implode(' · ',array_filter([$r['ubicacion_evento']??'',$r['notas']??''])))?></small></td><td><?=$r['realizado']?'Realizado':'Pendiente'?></td><td><?php if($manage&&$scheduleReady):?><button class="btn outline" type="button" data-mgmt-open="reminder-<?=$r['id']?>">Editar</button><form method="post" class="actions"><?php management_csrf();?><input type="hidden" name="id" value="<?=$r['id']?>"><button class="btn outline" name="action" value="toggle"><?=$r['realizado']?'Reabrir':'Completar'?></button></form><?php endif;?></td></tr><?php endforeach;?></tbody></table></div></section>
+<?php elseif($tab==='recordatorios'):?><section class="panel" id="recordatorios"><div class="page-head"><h2>Recordatorios manuales</h2><a class="btn outline" href="<?=e('calendario.php?'.http_build_query(['mes'=>$month,'tab'=>'recordatorios']+(!$showCompleted?['realizados'=>1]:[])))?>"><?=$showCompleted?'Ocultar realizados':'Mostrar realizados ('.$completedCount.')'?></a></div><p class="muted">Úsalos también para devoluciones de fianza u otras fechas acordadas que no tienen un vencimiento automático.</p><div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Recordatorio</th><th>Estado</th><th>Acciones</th></tr></thead><tbody><?php foreach($visibleReminders as $r):?><tr><td><?=e(calendar_reminder_when($r))?></td><td><?=e($r['titulo'])?><br><small><?=e(implode(' · ',array_filter([$r['ubicacion_evento']??'',$r['notas']??''])))?></small></td><td><?=$r['realizado']?'Realizado':'Pendiente'?></td><td><?php if($manage&&$scheduleReady):?><button class="btn outline" type="button" data-mgmt-open="reminder-<?=$r['id']?>">Editar</button><form method="post" class="actions"><?php management_csrf();?><input type="hidden" name="id" value="<?=$r['id']?>"><button class="btn outline" name="action" value="toggle"><?=$r['realizado']?'Reabrir':'Completar'?></button></form><form method="post" class="actions" onsubmit="return confirm('¿Eliminar este recordatorio? Si está vinculado, también se eliminará de Google Calendar.')"><?php management_csrf();?><input type="hidden" name="id" value="<?=(int)$r['id']?>"><button class="btn outline" name="action" value="delete" title="Eliminar recordatorio">Eliminar</button></form><?php endif;?></td></tr><?php endforeach;if(!$visibleReminders):?><tr><td colspan="4">No hay recordatorios <?=$showCompleted?'':'pendientes'?>.</td></tr><?php endif;?></tbody></table></div></section>
 <?php endif;?>
 <?php if($manage&&$scheduleReady):foreach(array_merge([['id'=>0,'fecha'=>$month===date('Y-m')?$today:$from]],$reminders) as $r):
  $allDay=empty($r['inicio_utc']);$startLocal=$allDay?null:calendar_local_instant($r['inicio_utc']);$endLocal=$allDay?null:calendar_local_instant($r['fin_utc']);
@@ -94,7 +102,7 @@ for($day=1;$day<=(int)$first->format('t');$day++):$date=$month.'-'.str_pad((stri
 <div class="full"><label>Ubicación (opcional)</label><input name="ubicacion_evento" maxlength="500" value="<?=e($r['ubicacion_evento']??'')?>"></div>
 <div class="full"><label>Notas</label><textarea name="notas"><?=e($r['notas']??'')?></textarea></div>
 <div class="full"><small class="muted">Zona horaria: <?=e(date_default_timezone_get())?></small></div>
-<div class="full actions"><button class="btn primary">Guardar</button><button type="button" class="btn outline" data-mgmt-close>Cancelar</button></div></form></dialog>
+<div class="full actions"><button class="btn primary">Guardar</button><button type="button" class="btn outline" data-mgmt-close>Cancelar</button></div></form><?php if($r['id']):?><form method="post" class="actions" onsubmit="return confirm('¿Eliminar este recordatorio? Si está vinculado, también se eliminará de Google Calendar.')"><?php management_csrf();?><input type="hidden" name="id" value="<?=(int)$r['id']?>"><button class="btn outline" name="action" value="delete">Eliminar recordatorio</button></form><?php endif;?></dialog>
 <?php endforeach;?>
 <script>
 document.querySelectorAll('[data-calendar-schedule]').forEach(form=>{

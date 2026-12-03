@@ -146,6 +146,19 @@ function gc_update_local(PDO $pdo,int $uid,int $id,array $before,array $after): 
   $pdo->commit();return true;
  }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
 }
+// A remote deletion is not a completion. Verify the local snapshot and remove
+// the record and its link atomically, retaining its audit history.
+function gc_delete_local(PDO $pdo,int $uid,int $id,array $before): bool {
+ $pdo->beginTransaction();
+ try{
+  $q=$pdo->prepare('SELECT * FROM recordatorios WHERE id=? AND usuario_id=? FOR UPDATE');$q->execute([$id,$uid]);$r=$q->fetch();
+  if(!$r||gc_local($r)!==$before){$pdo->rollBack();return false;}
+  management_audit($pdo,'recordatorios',$id,'delete_google',$r,null);
+  $pdo->prepare('DELETE FROM recordatorios WHERE id=? AND usuario_id=?')->execute([$id,$uid]);
+  $pdo->prepare('DELETE FROM google_calendar_links WHERE usuario_id=? AND reminder_id=?')->execute([$uid,$id]);
+  $pdo->commit();return true;
+ }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+}
 function gc_live(?array $r): bool {return $r!==null&&($r['status']??'')!=='cancelled';}
 function gc_remove(string $token,string $base,string $id): void {
  try{gc_api($token,$base.'/'.rawurlencode($id),'DELETE');}catch(RuntimeException $e){if(!in_array($e->getCode(),[404,410],true))throw $e;}
@@ -179,9 +192,13 @@ function gc_sync(PDO $pdo,int $uid,int $minimumInterval=0): bool {
    $pdo->prepare('DELETE FROM google_calendar_links WHERE usuario_id=? AND reminder_id=?')->execute([$uid,$id]);continue;
   }
   if($link&&!gc_live($r)&&gc_local_matches($v,$link)){
-   $done=$v;$done[3]=1;
-   if(gc_update_local($pdo,$uid,(int)$id,$v,$done))$pdo->prepare('DELETE FROM google_calendar_links WHERE usuario_id=? AND reminder_id=?')->execute([$uid,$id]);
-   continue;
+   // If the event was missing from the list, confirm it directly before deleting locally.
+   if($r===null){
+    try{$r=gc_api($token,$base.'/'.rawurlencode($rid));}
+    catch(RuntimeException $e){if(!in_array($e->getCode(),[404,410],true))throw $e;}
+   }
+   if(!gc_live($r)){gc_delete_local($pdo,$uid,(int)$id,$v);continue;}
+   if(isset($r['recurrence'])||isset($r['recurringEventId'])||!empty($r['attendees'])||!empty($r['locked'])||($r['eventType']??'default')!=='default')continue;
   }
   if(!gc_live($r)){$r=gc_api($token,$base,'POST',gc_payload($v,'reminder:'.$id));$rid=$r['id'];}
   else{
@@ -208,7 +225,19 @@ function gc_sync(PDO $pdo,int $uid,int $minimumInterval=0): bool {
   }
   $seen[$rid]=true;gc_save_link($pdo,$uid,(int)$id,$rid,$v,gc_remote($r));
  }
- foreach($links as $id=>$link){$rid=$link['event_id'];$seen[$rid]=true;if(!isset($locals[$id])&&gc_live($remote[$rid]??null))gc_remove($token,$base,$rid);}
+ foreach($links as $id=>$link){
+  $rid=$link['event_id'];$seen[$rid]=true;if(isset($locals[$id]))continue;
+  $r=$remote[$rid]??null;
+  if($r===null){
+   try{$r=gc_api($token,$base.'/'.rawurlencode($rid));}
+   catch(RuntimeException $e){if(!in_array($e->getCode(),[404,410],true))throw $e;}
+  }
+  if(gc_live($r)){
+   if(isset($r['recurrence'])||isset($r['recurringEventId'])||!empty($r['attendees'])||!empty($r['locked'])||($r['eventType']??'default')!=='default')continue;
+   gc_remove($token,$base,$rid);
+  }
+  $pdo->prepare('DELETE FROM google_calendar_links WHERE usuario_id=? AND reminder_id=?')->execute([$uid,$id]);
+ }
  // Import simple Google events with full timing; recurring series are excluded.
  foreach($remote as $rid=>$r){
   if(isset($seen[$rid])||!gc_live($r)||isset($r['recurrence'])||isset($r['recurringEventId'])||!empty($r['attendees'])||!empty($r['locked'])||($r['eventType']??'default')!=='default'||isset($r['extendedProperties']['private']['appAlquileres']))continue;
