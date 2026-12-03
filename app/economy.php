@@ -176,7 +176,9 @@ function economy_cash_totals(array $incomes,string $from='',string $to=''): arra
 function economy_euro(int $c): string {return money($c/100);}
 function economy_control_url(int $tenant=0,int $location=0,string $period='',string $anchor=''): string {
     $params=['inquilino'=>$tenant,'ubicacion'=>$location,'anio'=>$period!==''?(int)substr($period,0,4):(int)date('Y'),'mes'=>$period!==''?(int)substr($period,5,2):0];
-    return 'cobros.php?'.http_build_query($params).($anchor!==''?'#'.$anchor:'');
+    if($anchor==='cargos')$params['tab']='cargos';
+    elseif($anchor==='registrar-cobro')$params['tab']='conciliar';
+    return 'cobros.php?'.http_build_query($params).(in_array($anchor,['cargos','registrar-cobro',''],true)?'':'#'.$anchor);
 }
 function economy_month_param($value,string $fallback): string {
     return is_string($value)&&preg_match('/^(19\d{2}|20\d{2}|2100)-(0[1-9]|1[0-2])$/D',$value)?$value:$fallback;
