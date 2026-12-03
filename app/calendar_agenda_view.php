@@ -56,6 +56,6 @@ $renderAgenda=static function(array $rows)use($weekdays,$monthNames,$typeLabels,
 </nav>
 <?php if($agendaOverdue):?><h3 class="agenda-section-title">Pendientes vencidos <small class="muted">(<?=count($agendaOverdue)?>)</small></h3><?php $renderAgenda($agendaOverdue);endif;?>
 <?php if($filter==='todos'):?><h3 class="agenda-section-title">Agenda del periodo</h3><?php elseif($filter==='eventos'):?><h3 class="agenda-section-title">Eventos pendientes · todos los periodos</h3><?php elseif($filter==='historial'):?><h3 class="agenda-section-title">Historial de eventos realizados</h3><?php endif;?>
-<?php if($agendaRows)$renderAgenda($agendaRows);elseif($filter!=='vencidos'):?><p class="muted">No hay eventos en esta vista.</p><?php endif;?>
+<?php if($agendaRows):$renderAgenda($agendaRows);elseif($filter!=='vencidos'):?><p class="muted">No hay eventos en esta vista.</p><?php endif;?>
 <?php if($filter==='vencidos'&&!$agendaOverdue):?><p class="muted">No hay avisos vencidos pendientes.</p><?php endif;?>
 </section>
