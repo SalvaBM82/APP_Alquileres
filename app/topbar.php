@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/icons.php';
-require_once __DIR__.'/branding.php';require_once __DIR__.'/photos.php';
+require_once __DIR__.'/branding.php';require_once __DIR__.'/photos.php';require_once __DIR__.'/preferences.php';
 /** Cabecera única. Los filtros superiores pertenecen al resumen/listados
  * generales; los módulos conservan sus propios filtros.
  */
@@ -10,6 +10,8 @@ function render_topbar(string $page='dashboard'): void {
     $allowed=['dashboard','inquilinos','cargos','ingresos','fianzas'];
     if(!in_array($page,$allowed,true))$page='dashboard';
     $user=current_user();
+    $themeReady=preferences_ready($pdo);
+    $theme=preferences_theme($pdo,(int)$user['id']);
     $location=(int)($_SESSION['filtro_ubicacion']??0);
     $tenant=(int)($_SESSION['filtro_inquilino']??0);
     $locations=$pdo->query("SELECT id,nombre FROM ubicaciones ORDER BY estado='ACTIVA' DESC,nombre")->fetchAll();
@@ -18,11 +20,47 @@ function render_topbar(string $page='dashboard'): void {
     $period=$isIndex&&$page==='dashboard'&&isset($_GET['mes'])&&is_string($_GET['mes'])&&preg_match('/^(19\d{2}|20\d{2}|2100)-(0[1-9]|1[0-2])$/D',$_GET['mes'])?$_GET['mes']:'';
     ?>
     <script>
-    (()=>{let preference='light';try{const v=localStorage.getItem('alquileres.theme');if(['light','dark','auto'].includes(v))preference=v;}catch(e){}
+    (()=>{
+    const settings=<?=json_encode(['theme'=>$theme,'server'=>$themeReady,'user'=>(int)$user['id'],'csrf'=>csrf_token()],JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT)?>;
+    const valid=v=>['light','dark','auto'].includes(v);
+    const key='alquileres.theme.'+new URL('./',window.location.href).pathname+'.'+settings.user;
+    let preference=settings.theme;
+    if(!settings.server){try{const v=localStorage.getItem(key);if(valid(v))preference=v;}catch(e){}}
     const system=window.matchMedia('(prefers-color-scheme: dark)');
     const apply=()=>{document.documentElement.dataset.appTheme=preference==='auto'?(system.matches?'dark':'light'):preference;};
-    apply();if(system.addEventListener)system.addEventListener('change',apply);
-    document.addEventListener('DOMContentLoaded',()=>{const select=document.getElementById('app-theme');if(!select)return;select.value=preference;select.addEventListener('change',()=>{preference=select.value;try{localStorage.setItem('alquileres.theme',preference);}catch(e){}apply();});});
+    apply();if(system.addEventListener)system.addEventListener('change',apply);else if(system.addListener)system.addListener(apply);
+    document.addEventListener('DOMContentLoaded',()=>{
+        const selects=Array.from(document.querySelectorAll('[data-theme-select]'));
+        const status=document.getElementById('app-theme-status');
+        const profileStatus=document.getElementById('profile-theme-status');
+        const sync=()=>selects.forEach(s=>s.value=preference);
+        const notify=(message,error=false)=>{
+            if(status){status.textContent=message;status.classList.toggle('theme-save-error',error);}
+            if(profileStatus)profileStatus.textContent=message;
+        };
+        sync();
+        if(!settings.server)notify('La apariencia se guarda solo en este navegador hasta instalar la migración de preferencias.');
+        let saving=false;
+        const change=async event=>{
+            if(saving||!valid(event.target.value)){sync();return;}
+            const previous=preference;preference=event.target.value;apply();sync();
+            if(!settings.server){
+                try{localStorage.setItem(key,preference);notify('Apariencia guardada en este navegador.');}
+                catch(e){preference=previous;apply();sync();notify('No se pudo guardar la apariencia en este navegador.',true);}
+                return;
+            }
+            saving=true;selects.forEach(s=>s.disabled=true);notify('Guardando apariencia…');
+            try{
+                const response=await fetch('preferencias.php',{method:'POST',credentials:'same-origin',cache:'no-store',keepalive:true,body:new URLSearchParams({csrf:settings.csrf,tema:preference})});
+                if(!response.ok||response.redirected)throw new Error('save');
+                const result=await response.json();
+                if(result.ok!==true||result.theme!==preference)throw new Error('save');
+                notify('Apariencia guardada en tu cuenta.');
+            }catch(e){preference=previous;apply();sync();notify('No se pudo guardar la apariencia. Recarga la página e inténtalo de nuevo.',true);}
+            finally{saving=false;selects.forEach(s=>s.disabled=false);}
+        };
+        selects.forEach(s=>s.addEventListener('change',change));
+    });
     })();
     </script>
     <header class="topbar app-topbar">
@@ -54,7 +92,7 @@ function render_topbar(string $page='dashboard'): void {
             <div class="app-topbar-account">
                 <button class="app-icon-button app-mobile-filter-toggle" type="button" aria-label="Filtros generales" title="Filtros generales" aria-expanded="false" aria-controls="app-global-filters"><?=app_icon('search')?></button>
                 <a class="app-icon-button" href="calendario.php?tab=avisos" title="Calendario y avisos" aria-label="Calendario y avisos"><?=app_icon('bell')?></a>
-                <select id="app-theme" class="app-theme-select" aria-label="Apariencia" title="Apariencia de la aplicación"><option value="light">Claro</option><option value="dark">Oscuro</option><option value="auto">Automático</option></select>
+                <select id="app-theme" data-theme-select class="app-theme-select" aria-label="Apariencia" title="Apariencia de la aplicación"><option value="light">Claro</option><option value="dark">Oscuro</option><option value="auto">Automático</option></select>
                 <a class="app-profile" href="perfil.php" title="Mi perfil · <?=e($user['nombre']??'')?>" aria-label="Mi perfil" <?=basename((string)($_SERVER['SCRIPT_NAME']??''))==='perfil.php'?'aria-current="page"':''?>>
                     <?php photo_avatar($pdo,'usuarios',(int)$user['id'],(string)$user['nombre'],'avatar-header');?>
                     <span class="app-topbar-user"><strong><?=e($user['nombre']??'')?></strong><small><?=e($user['rol']??'')?> · Mi perfil</small></span>
@@ -63,6 +101,7 @@ function render_topbar(string $page='dashboard'): void {
             </div>
         </div>
     </header>
+    <span id="app-theme-status" class="theme-save-status" role="status" aria-live="polite"></span>
     <script>
     (()=>{const location=document.getElementById('global_location'),tenant=document.getElementById('global_tenant');
     const mobile=window.matchMedia('(max-width:650px)'),header=document.querySelector('.app-topbar'),toggle=header.querySelector('.app-mobile-filter-toggle');

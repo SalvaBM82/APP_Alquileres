@@ -91,6 +91,12 @@ management_head('Mi perfil','perfil','Administra tus datos personales y la segur
         <div class="full actions"><button class="btn primary">Guardar datos</button><a class="btn outline" href="perfil.php?tab=datos">Cancelar</a></div>
     </form>
 </section>
+<section class="panel">
+    <h2>Apariencia</h2>
+    <p class="muted">Elige cómo quieres ver la aplicación. La preferencia se guarda automáticamente y se comparte entre tus dispositivos cuando la migración está instalada.</p>
+    <div class="profile-theme-field"><label for="profile-theme">Tema</label><select id="profile-theme" data-theme-select><option value="light">Claro</option><option value="dark">Oscuro</option><option value="auto">Automático (según el dispositivo)</option></select></div>
+    <p class="muted" id="profile-theme-status" role="status" aria-live="polite"></p>
+</section>
 <?php else:?>
 <section class="panel">
     <h2>Cambiar contraseña</h2><p class="muted">Utiliza una contraseña única. El cambio no altera tus permisos.</p>

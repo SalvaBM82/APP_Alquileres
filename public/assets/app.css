@@ -713,3 +713,10 @@ html[data-app-theme="dark"] img.app-logo-dark,html[data-app-theme="dark"] .app-t
 .profit-notes summary{cursor:pointer;font-weight:600;color:var(--accent)}
 @media(max-width:1000px){.profit-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:650px){.profit-columns{grid-template-columns:1fr;gap:0}.profit-kpis{gap:8px}.profit-kpi{padding:12px}.profit-kpi>strong{font-size:21px}.profit-filters>div{flex-basis:40%}.profit-filters>.btn{flex:1 1 40%}.profit-chart-row{grid-template-columns:1fr;gap:8px}.profit-chart-result{text-align:left}.profit-chart-result small{display:inline;margin-right:8px}.profit-bar-line{grid-template-columns:minmax(0,1fr) 86px}}
+
+
+/* Account appearance: unobtrusive success feedback, visible errors. */
+.theme-save-status{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.theme-save-status.theme-save-error{position:fixed;z-index:1500;right:16px;bottom:20px;width:min(380px,calc(100vw - 32px));height:auto;overflow:visible;clip-path:none;white-space:normal;padding:14px;border:1px solid var(--red);background:var(--surface);color:var(--red);border-radius:10px;box-shadow:var(--shadow-soft)}
+.profile-theme-field{max-width:320px}.profile-theme-field label{display:block;margin-bottom:6px}.profile-theme-field select{width:100%}
+@media(max-width:650px){.theme-save-status.theme-save-error{bottom:calc(80px + env(safe-area-inset-bottom))}}
