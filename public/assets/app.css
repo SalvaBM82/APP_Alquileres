@@ -720,3 +720,6 @@ html[data-app-theme="dark"] img.app-logo-dark,html[data-app-theme="dark"] .app-t
 .theme-save-status.theme-save-error{position:fixed;z-index:1500;right:16px;bottom:20px;width:min(380px,calc(100vw - 32px));height:auto;overflow:visible;clip-path:none;white-space:normal;padding:14px;border:1px solid var(--red);background:var(--surface);color:var(--red);border-radius:10px;box-shadow:var(--shadow-soft)}
 .profile-theme-field{max-width:320px}.profile-theme-field label{display:block;margin-bottom:6px}.profile-theme-field select{width:100%}
 @media(max-width:650px){.theme-save-status.theme-save-error{bottom:calc(80px + env(safe-area-inset-bottom))}}
+
+/* Fichas fiscales anuales */
+.fiscal-form{margin-top:16px}.fiscal-form input,.fiscal-form textarea{width:100%}.fiscal-preview{padding:14px;border:1px solid var(--line);border-radius:8px;background:var(--surface-soft);font-weight:600;line-height:1.6}.fiscal-record{padding:12px 0;border-bottom:1px solid var(--line)}.fiscal-record:last-child{border-bottom:0}.fiscal-record h3{margin:0 0 5px}

@@ -4,6 +4,7 @@ require __DIR__.'/../app/bootstrap.php';
 require_login();
 require_once __DIR__.'/../app/management.php';
 require_once __DIR__.'/../app/profitability.php';
+require_once __DIR__.'/../app/tabs.php';
 $year=filter_var($_GET['anio']??date('Y'),FILTER_VALIDATE_INT,['options'=>['min_range'=>1900,'max_range'=>2100]])?: (int)date('Y');
 $month=filter_var($_GET['mes']??0,FILTER_VALIDATE_INT,['options'=>['min_range'=>0,'max_range'=>12]]);if($month===false)$month=0;
 $basis=($_GET['gastos']??'')==='paid'?'paid':'registered';
@@ -23,6 +24,7 @@ if($report&&($_GET['exportar']??'')==='csv'){
     fclose($f);exit;
 }
 management_head('Rentabilidad','rentabilidad','Lo que ganas con el alquiler, separado de los servicios que gestionas.');
+render_app_tabs(['resumen'=>['Resumen',$url],'fiscalidad'=>['Fiscalidad','fiscalidad.php?ejercicio='.$year],'historico'=>['Histórico fiscal','fiscalidad.php?tab=historico']],'resumen','Rentabilidad');
 management_message($error);
 if(!$ready):?><div class="notice warning">Importa la migración de conciliación para consultar la rentabilidad.</div><?php management_end();exit;endif;?>
 <form method="get" class="panel profit-filters">
