@@ -28,6 +28,8 @@ function require_login(): void {
         header('Location: login.php'); exit;
     }
     $_SESSION['user'] = $fresh;
+    // Identifica al actor de los triggers de auditoría en esta conexión SQL.
+    $pdo->exec('SET @app_actor = '.(int)$fresh['id']);
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && !in_array($fresh['rol'], ['ADMIN','GESTOR'], true)) {
         http_response_code(403);
         exit('Tu cuenta solo tiene permisos de lectura.');

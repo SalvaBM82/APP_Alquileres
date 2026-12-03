@@ -34,6 +34,7 @@ function render_sidebar(string $active): void {
     ];
     $bottom = [];
     if ((current_user()['rol'] ?? '') === 'ADMIN') {
+        $bottom[] = ['auditoria','auditoria.php','🕘','Historial de cambios'];
         $bottom[] = ['configuracion','configuracion.php','🛠️','Configuración'];
     }
     $bottom[] = ['ayuda','ayuda.php','❔','Ayuda y manual'];

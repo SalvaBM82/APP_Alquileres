@@ -31,6 +31,8 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    economy_apply($pdo,$tenant,$income,$amounts,(int)$user['id']);$ok='Cobro guardado y aplicaciones registradas. El sobrante permanece sin aplicar.';
   }elseif($action==='unlink'){
    $id=(int)($_POST['aplicacion_id']??0);
+   $q=$pdo->prepare('SELECT a.ingreso_id FROM ingresos_aplicaciones a JOIN ingresos i ON i.id=a.ingreso_id WHERE a.id=? AND i.inquilino_id=? FOR UPDATE');$q->execute([$id,$tenant]);$source=(int)$q->fetchColumn();if(!$source)throw new RuntimeException('Aplicación no encontrada.');
+   economy_receipt_guard($pdo,'INGRESO',$source);
    $q=$pdo->prepare("DELETE a FROM ingresos_aplicaciones a JOIN ingresos i ON i.id=a.ingreso_id WHERE a.id=? AND i.inquilino_id=? AND i.origen='NORMAL'");
    $q->execute([$id,$tenant]);if(!$q->rowCount())throw new RuntimeException('Aplicación no encontrada o protegida.');
    $ok='Aplicación retirada; se conserva el ingreso original.';

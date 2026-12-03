@@ -14,7 +14,7 @@ function receipt_source(PDO $pdo,string $type,int $id,int $contract,int $owner):
  $issuer=management_row($pdo,'propietarios',$owner);if(!$issuer['nombre'])throw new RuntimeException('Arrendador no válido.');
  $amount=economy_cents($r['importe']??$r['pagada']);$lines=[];$property='Sin inmueble confirmado';
  $linked=$f&&contract_economy_ready($pdo)?contract_movement_id($pdo,'fianzas',(int)$f['id']):0;
- if($linked&&$contract!==$linked)throw new RuntimeException('Selecciona el contrato asociado a la fianza.');
+ if($f&&$contract!==$linked)throw new RuntimeException('Vincula la fianza a su contrato antes de emitir el justificante.');
  if($contract){
    $c=management_row($pdo,'contratos',$contract,true);if((int)$c['inquilino_id']!==$tid)throw new RuntimeException('El contrato no pertenece al inquilino.');
    $q=$pdo->prepare('SELECT propietario_id FROM propietarios_contratos WHERE contrato_id=?');$q->execute([$contract]);if((int)$q->fetchColumn()!==$owner)throw new RuntimeException('Asigna primero el arrendador del contrato en Propietarios.');

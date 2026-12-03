@@ -23,9 +23,16 @@ function economy_lock_record(PDO $pdo,string $table,int $id): void {
     $q=$pdo->prepare("SELECT id FROM $table WHERE id=? FOR UPDATE");$q->execute([$id]);
     if(!$q->fetchColumn())throw new RuntimeException('Movimiento no encontrado.');
 }
+function economy_receipt_guard(PDO $pdo,string $type,int $id): void {
+    require_once __DIR__.'/management.php';
+    if(!management_ready($pdo))return;
+    $q=$pdo->prepare('SELECT id FROM recibos WHERE tipo=? AND movimiento_id=? AND anulado=0 LIMIT 1 FOR UPDATE');$q->execute([$type,$id]);
+    if($q->fetchColumn())throw new RuntimeException('Este movimiento tiene un recibo activo. Anula el recibo con motivo antes de rectificar sus datos.');
+}
 function economy_assert_unallocated(PDO $pdo,string $table,int $id): void {
     if(!economy_ready($pdo)||!$id)return;
     economy_lock_record($pdo,$table,$id);
+    if($table==='ingresos')economy_receipt_guard($pdo,'INGRESO',$id);
     $column=$table==='cargos'?'cargo_id':'ingreso_id';
     $q=$pdo->prepare("SELECT id FROM ingresos_aplicaciones WHERE $column=? LIMIT 1 FOR UPDATE");
     $q->execute([$id]);if($q->fetchColumn())throw new RuntimeException('El movimiento tiene cobros conciliados. Desvincúlalos primero en Control de cobros.');
@@ -51,6 +58,7 @@ function economy_classify(PDO $pdo,int $tenant,array $ids,string $nature,int $us
 function economy_apply(PDO $pdo,int $tenant,int $income,array $amounts,int $user): void {
     $q=$pdo->prepare("SELECT * FROM ingresos WHERE id=? AND inquilino_id=? AND origen IN ('NORMAL','COMPENSACION_DEUDA') FOR UPDATE");
     $q->execute([$income,$tenant]);$i=$q->fetch();if(!$i)throw new RuntimeException('Ingreso no válido para conciliación.');
+    economy_receipt_guard($pdo,'INGRESO',$income);
     $sumI=$pdo->prepare('SELECT COALESCE(SUM(importe),0) FROM ingresos_aplicaciones WHERE ingreso_id=?');
     $sumI->execute([$income]);$available=economy_cents($i['importe'])-economy_cents($sumI->fetchColumn());
     $chargeQ=$pdo->prepare("SELECT c.importe,k.naturaleza FROM cargos c LEFT JOIN cargos_clasificacion k ON k.cargo_id=c.id WHERE c.id=? AND c.inquilino_id=? FOR UPDATE");
