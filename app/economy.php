@@ -97,3 +97,62 @@ function economy_rules_ready(PDO $pdo): bool {
 function economy_template_rules(PDO $pdo): array {
     return economy_rules_ready($pdo)?$pdo->query('SELECT recurrente_id,naturaleza FROM recurrentes_clasificacion')->fetchAll(PDO::FETCH_KEY_PAIR):[];
 }
+
+/** Importes en céntimos; los periodos representan el cargo, no la fecha de caja. */
+function economy_empty_totals(): array {
+    return ['due'=>0,'applied'=>0,'pending'=>0,'expense'=>0,'review'=>0,'review_amount'=>0];
+}
+function economy_add_charge(array &$totals,array $charge): void {
+    $amount=economy_cents($charge['importe']);
+    if($charge['naturaleza']==='COBRAR'){
+        $applied=economy_cents($charge['aplicado']);
+        $totals['due']+=$amount;$totals['applied']+=$applied;$totals['pending']+=$amount-$applied;
+    }elseif($charge['naturaleza']==='GASTO')$totals['expense']+=$amount;
+    else {$totals['review']++;$totals['review_amount']+=$amount;}
+}
+function economy_summary(PDO $pdo,int $tenant=0,int $location=0): array {
+    $scope=[];$args=[];
+    if($tenant){$scope[]='t.id=?';$args[]=$tenant;}
+    if($location){$scope[]='u.ubicacion_id=?';$args[]=$location;}
+    $where=$scope?' WHERE '.implode(' AND ',$scope):'';
+    $join=' JOIN inquilinos t ON t.id=c.inquilino_id LEFT JOIN unidades u ON u.id=t.unidad_id';
+    $q=$pdo->prepare(economy_charge_sql().$join.$where.' ORDER BY periodo,c.id');$q->execute($args);
+    $out=['periods'=>[],'tenants'=>[],'charges'=>[],'incomes'=>[],'deposits'=>[]];
+    foreach($q->fetchAll() as $c){
+        $period=$c['periodo'];$tid=(int)$c['inquilino_id'];
+        if(!isset($out['periods'][$period]))$out['periods'][$period]=economy_empty_totals();
+        if(!isset($out['tenants'][$tid][$period]))$out['tenants'][$tid][$period]=economy_empty_totals();
+        economy_add_charge($out['periods'][$period],$c);economy_add_charge($out['tenants'][$tid][$period],$c);
+        if($tenant)$out['charges'][]=$c;
+    }
+    $q=$pdo->prepare(economy_income_sql().' JOIN inquilinos t ON t.id=i.inquilino_id LEFT JOIN unidades u ON u.id=t.unidad_id'.$where.' ORDER BY i.fecha DESC,i.id DESC');$q->execute($args);$out['incomes']=$q->fetchAll();
+    $q=$pdo->prepare('SELECT f.* FROM fianzas f JOIN inquilinos t ON t.id=f.inquilino_id LEFT JOIN unidades u ON u.id=t.unidad_id'.$where.' ORDER BY f.fecha DESC,f.id DESC');$q->execute($args);$out['deposits']=$q->fetchAll();
+    return $out;
+}
+function economy_period_totals(array $periods,string $from='',string $to=''): array {
+    $out=economy_empty_totals();
+    foreach($periods as $period=>$totals){
+        if(($from!==''&&$period<$from)||($to!==''&&$period>$to))continue;
+        foreach($out as $key=>$v)$out[$key]+=$totals[$key];
+    }
+    return $out;
+}
+function economy_cash_totals(array $incomes,string $from='',string $to=''): array {
+    $out=['cash'=>0,'compensation'=>0,'damage'=>0,'unassigned'=>0];
+    foreach($incomes as $i){
+        $period=substr($i['fecha'],0,7);$amount=economy_cents($i['importe']);
+        if(in_array($i['origen'],['NORMAL','COMPENSACION_DEUDA'],true))$out['unassigned']+=$amount-economy_cents($i['aplicado']);
+        if(($from!==''&&$period<$from)||($to!==''&&$period>$to))continue;
+        $key=['NORMAL'=>'cash','COMPENSACION_DEUDA'=>'compensation','RETENCION_DANOS'=>'damage'][$i['origen']]??null;
+        if($key)$out[$key]+=$amount;
+    }
+    return $out;
+}
+function economy_euro(int $c): string {return money($c/100);}
+function economy_control_url(int $tenant=0,int $location=0,string $period='',string $anchor=''): string {
+    $params=['inquilino'=>$tenant,'ubicacion'=>$location,'anio'=>$period!==''?(int)substr($period,0,4):(int)date('Y'),'mes'=>$period!==''?(int)substr($period,5,2):0];
+    return 'cobros.php?'.http_build_query($params).($anchor!==''?'#'.$anchor:'');
+}
+function economy_month_param($value,string $fallback): string {
+    return is_string($value)&&preg_match('/^(19\d{2}|20\d{2}|2100)-(0[1-9]|1[0-2])$/D',$value)?$value:$fallback;
+}

@@ -1,5 +1,6 @@
 <?php
 require __DIR__ . '/../app/bootstrap.php'; require_login(); require_once __DIR__ . '/../app/recurring_charges.php'; $user=current_user(); if($_SERVER['REQUEST_METHOD']!=='POST')sync_recurring_charges($pdo);
+if(economy_ready($pdo)&&($_GET['vista']??'')!=='historica'){require __DIR__.'/../app/economy_statistics.php';exit;}
 $tenant=(int)($_GET['inquilino_id']??0);$location=(int)($_GET['ubicacion_id']??0);$year=(int)($_GET['anio']??date('Y'));$from=$_GET['desde']??'';$to=$_GET['hasta']??'';
 $locations=$pdo->query("SELECT id,nombre FROM ubicaciones ORDER BY nombre")->fetchAll();
 $tenants=$pdo->query("SELECT t.id,t.nombre,l.nombre ubicacion_nombre,u.nombre unidad_nombre FROM inquilinos t LEFT JOIN unidades u ON u.id=t.unidad_id LEFT JOIN ubicaciones l ON l.id=u.ubicacion_id ORDER BY l.nombre,u.nombre,t.nombre")->fetchAll();
