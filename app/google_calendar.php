@@ -98,17 +98,53 @@ function gc_access(array $c): string {
 }
 
 function gc_hash(array $v): string {return hash('sha256',json_encode($v,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR));}
-function gc_local(array $r): array {return [(string)$r['titulo'],(string)$r['fecha'],(string)($r['notas']??''),(int)$r['realizado']];}
+function gc_local(array $r): array {
+ return array_merge([(string)$r['titulo'],(string)$r['fecha'],(string)($r['notas']??''),(int)$r['realizado']],calendar_reminder_schedule($r));
+}
+function gc_state_hash(array $v): string {return 'v2'.substr(gc_hash($v),2);}
 function gc_remote(array $r): array {
- $start=$r['start']['date']??$r['start']['dateTime']??'';
- $date=isset($r['start']['dateTime'])?(new DateTimeImmutable($start))->setTimezone(new DateTimeZone(date_default_timezone_get()))->format('Y-m-d'):substr($start,0,10);
- return [(string)($r['summary']??'Sin título'),$date,(string)($r['description']??''),0];
+ $s=$r['start']??[];$e=$r['end']??[];
+ $loc=(string)($r['location']??'');$title=(string)($r['summary']??'Sin título');$notes=(string)($r['description']??'');
+ if(isset($s['dateTime'],$e['dateTime'])){
+  $a=new DateTimeImmutable($s['dateTime']);$b=new DateTimeImmutable($e['dateTime']);if($b<=$a)throw new RuntimeException('Horario de Google no válido.');
+  $local=$a->setTimezone(calendar_zone());$end=$b->setTimezone(calendar_zone())->modify('-1 second')->format('Y-m-d');
+  return [$title,$local->format('Y-m-d'),$notes,0,$end,$a->setTimezone(calendar_utc_zone())->format('Y-m-d H:i:s'),$b->setTimezone(calendar_utc_zone())->format('Y-m-d H:i:s'),$loc];
+ }
+ $start=contracts_date($s['date']??null,true);$exclusive=contracts_date($e['date']??null,true);
+ if($exclusive<=$start)throw new RuntimeException('Fecha de fin de Google no válida.');
+ return [$title,$start,$notes,0,(new DateTimeImmutable($exclusive))->modify('-1 day')->format('Y-m-d'),null,null,$loc];
+}
+function gc_normalize(array $v): array {
+ return array_pad($v,8,null);
 }
 function gc_payload(array $v,string $key): array {
- return ['summary'=>$v[0],'description'=>$v[2],'start'=>['date'=>$v[1]],'end'=>['date'=>(new DateTimeImmutable($v[1]))->modify('+1 day')->format('Y-m-d')],'extendedProperties'=>['private'=>['appAlquileres'=>$key]]];
+ $v=gc_normalize($v);
+ $p=['summary'=>$v[0],'description'=>$v[2],'location'=>$v[7]??'','extendedProperties'=>['private'=>['appAlquileres'=>$key]]];
+ if($v[5]!==null&&$v[6]!==null){
+  $p['start']=['dateTime'=>calendar_local_instant($v[5])->format(DATE_RFC3339),'timeZone'=>calendar_zone()->getName()];
+  $p['end']=['dateTime'=>calendar_local_instant($v[6])->format(DATE_RFC3339),'timeZone'=>calendar_zone()->getName()];
+ }else{
+  $p['start']=['date'=>$v[1]];$p['end']=['date'=>(new DateTimeImmutable($v[4]??$v[1]))->modify('+1 day')->format('Y-m-d')];
+ }
+ return $p;
+}
+function gc_clip(array $v): array {
+ $v[0]=mb_substr($v[0],0,160);$v[2]=mb_substr($v[2],0,10000);$v[7]=mb_substr($v[7],0,500);return $v;
 }
 function gc_save_link(PDO $pdo,int $uid,int $id,string $event,array $local,array $remote): void {
- $pdo->prepare('INSERT INTO google_calendar_links(usuario_id,reminder_id,event_id,local_hash,remote_hash) VALUES(?,?,?,?,?) ON DUPLICATE KEY UPDATE event_id=VALUES(event_id),local_hash=VALUES(local_hash),remote_hash=VALUES(remote_hash)')->execute([$uid,$id,$event,gc_hash($local),gc_hash($remote)]);
+ $pdo->prepare('INSERT INTO google_calendar_links(usuario_id,reminder_id,event_id,local_hash,remote_hash) VALUES(?,?,?,?,?) ON DUPLICATE KEY UPDATE event_id=VALUES(event_id),local_hash=VALUES(local_hash),remote_hash=VALUES(remote_hash)')->execute([$uid,$id,$event,gc_state_hash($local),gc_state_hash($remote)]);
+}
+function gc_local_matches(array $v,array $link): bool {
+ return str_starts_with($link['local_hash'],'v2')?gc_state_hash($v)===$link['local_hash']:(gc_hash(array_slice($v,0,4))===$link['local_hash']&&$v[4]===$v[1]&&$v[5]===null&&$v[6]===null&&$v[7]==='');
+}
+function gc_update_local(PDO $pdo,int $uid,int $id,array $before,array $after): bool {
+ $pdo->beginTransaction();
+ try{
+  $q=$pdo->prepare('SELECT * FROM recordatorios WHERE id=? AND usuario_id=? FOR UPDATE');$q->execute([$id,$uid]);$r=$q->fetch();
+  if(!$r||gc_local($r)!==$before){$pdo->rollBack();return false;}
+  $pdo->prepare('UPDATE recordatorios SET titulo=?,fecha=?,notas=?,realizado=?,fecha_fin=?,inicio_utc=?,fin_utc=?,ubicacion_evento=? WHERE id=? AND usuario_id=?')->execute(array_merge($after,[$id,$uid]));
+  $pdo->commit();return true;
+ }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
 }
 function gc_live(?array $r): bool {return $r!==null&&($r['status']??'')!=='cancelled';}
 function gc_remove(string $token,string $base,string $id): void {
@@ -125,6 +161,7 @@ function gc_sync(PDO $pdo,int $uid,int $minimumInterval=0): bool {
  try{
  $c=gc_connection($pdo,$uid);if(!$c||!$c['enabled'])throw new RuntimeException('Conecta Google Calendar primero.');
  if($minimumInterval>0){$q=$pdo->prepare('SELECT TIMESTAMPDIFF(SECOND,last_sync,NOW()) FROM google_calendar_connections WHERE usuario_id=?');$q->execute([$uid]);$age=$q->fetchColumn();if($age!==null&&$age!==false&&(int)$age>=0&&(int)$age<$minimumInterval)return false;}
+ if(!calendar_schedule_ready($pdo))throw new RuntimeException('Actualiza los horarios desde Calendario y avisos antes de sincronizar.');
  if(!management_ready($pdo)||!contracts_ready($pdo)||!contract_economy_ready($pdo)||!economy_ready($pdo))throw new RuntimeException('Faltan migraciones de gestión.');
  $token=gc_access($c);if(!$token)throw new RuntimeException('Vuelve a autorizar Google.');
  $base='calendars/'.rawurlencode($c['calendar_id']).'/events';$remote=[];$page='';
@@ -136,39 +173,54 @@ function gc_sync(PDO $pdo,int $uid,int $minimumInterval=0): bool {
   $v=gc_local($row);$link=$links[$id]??null;$rid=$link['event_id']??null;$r=$rid!==null?($remote[$rid]??null):null;
   if(!$link){foreach($remote as $candidate){if(($candidate['extendedProperties']['private']['appAlquileres']??'')==='reminder:'.$id&&gc_live($candidate)){$r=$candidate;$rid=$r['id'];break;}}}
   if($rid!==null)$seen[$rid]=true;
+  if(gc_live($r)&&(isset($r['recurrence'])||isset($r['recurringEventId'])||!empty($r['attendees'])||!empty($r['locked'])||($r['eventType']??'default')!=='default'))continue;
   if($v[3]){
    if(gc_live($r))gc_remove($token,$base,$rid);
    $pdo->prepare('DELETE FROM google_calendar_links WHERE usuario_id=? AND reminder_id=?')->execute([$uid,$id]);continue;
   }
-  if($link&&!gc_live($r)&&gc_hash($v)===$link['local_hash']){
-   $q=$pdo->prepare("UPDATE recordatorios SET realizado=1 WHERE id=? AND usuario_id=? AND titulo=? AND fecha=? AND COALESCE(notas,'')=? AND realizado=0");$q->execute([$id,$uid,$v[0],$v[1],$v[2]]);
-   if($q->rowCount())$pdo->prepare('DELETE FROM google_calendar_links WHERE usuario_id=? AND reminder_id=?')->execute([$uid,$id]);continue;
+  if($link&&!gc_live($r)&&gc_local_matches($v,$link)){
+   $done=$v;$done[3]=1;
+   if(gc_update_local($pdo,$uid,(int)$id,$v,$done))$pdo->prepare('DELETE FROM google_calendar_links WHERE usuario_id=? AND reminder_id=?')->execute([$uid,$id]);
+   continue;
   }
   if(!gc_live($r)){$r=gc_api($token,$base,'POST',gc_payload($v,'reminder:'.$id));$rid=$r['id'];}
-  elseif($link&&gc_hash($v)===$link['local_hash']&&gc_hash(gc_remote($r))!==$link['remote_hash']){
-   $new=gc_remote($r);if(!preg_match('/^\d{4}-\d{2}-\d{2}$/D',$new[1]))continue;
-   $new[0]=mb_substr($new[0],0,160);$new[2]=mb_substr($new[2],0,10000);
-   $q=$pdo->prepare("UPDATE recordatorios SET titulo=?,fecha=?,notas=? WHERE id=? AND usuario_id=? AND titulo=? AND fecha=? AND COALESCE(notas,'')=? AND realizado=0");$q->execute([$new[0],$new[1],$new[2],$id,$uid,$v[0],$v[1],$v[2]]);
-   if(!$q->rowCount()&&$new!==$v)continue;$v=$new;
-  }elseif(!$link||gc_hash($v)!==$link['local_hash']){
-   $payload=gc_payload($v,'reminder:'.$id);if(gc_remote($r)[1]===$v[1])unset($payload['start'],$payload['end']);
-   $r=gc_api($token,$base.'/'.rawurlencode($rid),'PATCH',$payload);
+  else{
+   // Old links contain only a date hash; hydrate Google timing before creating v2 hashes.
+   if(isset($r['recurrence'])||isset($r['recurringEventId'])||!empty($r['attendees'])||!empty($r['locked'])||($r['eventType']??'default')!=='default')continue;
+   $rv=gc_remote($r);$legacy=$link&&!str_starts_with($link['local_hash'],'v2');
+   if($link&&gc_local_matches($v,$link)&&($legacy||gc_state_hash($rv)!==$link['remote_hash'])){
+    $new=gc_clip($rv);
+    if($new!==$v&&!gc_update_local($pdo,$uid,(int)$id,$v,$new))continue;$v=$new;
+   }elseif(!$link||!gc_local_matches($v,$link)){
+    // If an old date-only record was edited locally, do not erase previously imported Google hours.
+    if($legacy&&$v[4]===$v[1]&&$v[5]===null&&$v[7]===''&&$rv[1]===$v[1]){
+     $merged=array_merge(array_slice($v,0,4),array_slice(gc_clip($rv),4));
+     if($merged!==$v&&!gc_update_local($pdo,$uid,(int)$id,$v,$merged))continue;$v=$merged;
+    }
+    $payload=gc_payload($v,'reminder:'.$id);
+    if(array_slice($rv,4,3)===array_slice($v,4,3)&&$rv[1]===$v[1])unset($payload['start'],$payload['end']);
+    else if(($rv[5]===null)!==($v[5]===null)){
+     $opposite=$v[5]===null?'dateTime':'date';$payload['start'][$opposite]=null;$payload['end'][$opposite]=null;
+     if($v[5]===null){$payload['start']['timeZone']=null;$payload['end']['timeZone']=null;}
+    }
+    $r=gc_api($token,$base.'/'.rawurlencode($rid),'PATCH',$payload);
+   }
   }
   $seen[$rid]=true;gc_save_link($pdo,$uid,(int)$id,$rid,$v,gc_remote($r));
  }
  foreach($links as $id=>$link){$rid=$link['event_id'];$seen[$rid]=true;if(!isset($locals[$id])&&gc_live($remote[$rid]??null))gc_remove($token,$base,$rid);}
- // Google events become date-only reminders; recurring series are deliberately excluded.
+ // Import simple Google events with full timing; recurring series are excluded.
  foreach($remote as $rid=>$r){
   if(isset($seen[$rid])||!gc_live($r)||isset($r['recurrence'])||isset($r['recurringEventId'])||!empty($r['attendees'])||!empty($r['locked'])||($r['eventType']??'default')!=='default'||isset($r['extendedProperties']['private']['appAlquileres']))continue;
-  $v=gc_remote($r);if(!preg_match('/^\d{4}-\d{2}-\d{2}$/D',$v[1]))continue;$v[0]=mb_substr($v[0],0,160);$v[2]=mb_substr($v[2],0,10000);
-  $pdo->beginTransaction();try{$pdo->prepare('INSERT INTO recordatorios(titulo,fecha,notas,usuario_id) VALUES(?,?,?,?)')->execute([$v[0],$v[1],$v[2],$uid]);gc_save_link($pdo,$uid,(int)$pdo->lastInsertId(),$rid,$v,gc_remote($r));$pdo->commit();}catch(Throwable $e){$pdo->rollBack();throw $e;}
+  $v=gc_clip(gc_remote($r));
+  $pdo->beginTransaction();try{$pdo->prepare('INSERT INTO recordatorios(titulo,fecha,notas,realizado,fecha_fin,inicio_utc,fin_utc,ubicacion_evento,usuario_id) VALUES(?,?,?,?,?,?,?,?,?)')->execute(array_merge($v,[$uid]));gc_save_link($pdo,$uid,(int)$pdo->lastInsertId(),$rid,$v,gc_remote($r));$pdo->commit();}catch(Throwable $e){$pdo->rollBack();throw $e;}
  }
  // Generated notices remain authoritative in the rental application; no personal/financial detail exported.
  $from=date('Y-m-d',strtotime('-1 year'));$to=date('Y-m-d',strtotime('+2 years'));$desired=[];
  foreach(calendar_events($pdo,$from,$to) as $r){if($r['type']==='RECORDATORIO')continue;$key='auto:'.gc_hash([$r['type'],$r['date'],$r['url'],$r['label'],$r['detail']]);$desired[$key]=[$r['type']==='MANTENIMIENTO'?'Mantenimiento pendiente':$r['label'],$r['date'],'Consulta el detalle en APP Alquileres.',0];}
  foreach($remote as $rid=>$r){$key=$r['extendedProperties']['private']['appAlquileres']??'';if(!str_starts_with($key,'auto:')||!gc_live($r))continue;
   if(!isset($desired[$key])){gc_remove($token,$base,$rid);continue;}
-  $v=$desired[$key];if(gc_remote($r)!==$v||!isset($r['start']['date']))gc_api($token,$base.'/'.rawurlencode($rid),'PATCH',gc_payload($v,$key));unset($desired[$key]);
+  $v=$desired[$key];if(gc_remote($r)!==array_merge($v,[$v[1],null,null,''])||!isset($r['start']['date'])){$payload=gc_payload($v,$key);if(isset($r['start']['dateTime'])){foreach(['start','end'] as $side){$payload[$side]['dateTime']=null;$payload[$side]['timeZone']=null;}}gc_api($token,$base.'/'.rawurlencode($rid),'PATCH',$payload);}unset($desired[$key]);
  }
  foreach($desired as $key=>$v)gc_api($token,$base,'POST',gc_payload($v,$key));
  $pdo->prepare('UPDATE google_calendar_connections SET last_sync=NOW(),last_error=NULL WHERE usuario_id=?')->execute([$uid]);

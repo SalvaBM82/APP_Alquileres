@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/management.php';
+require_once __DIR__.'/calendar_schedule.php';
 function calendar_due(string $period,int $day,string $start,?string $exit): ?string {
  if(economy_month_param($period,'')==='')return null;
  $first=new DateTimeImmutable($period.'-01');$last=$first->modify('last day of this month')->format('Y-m-d');
@@ -40,6 +41,12 @@ function calendar_events(PDO $pdo,string $from,string $to,int $tenant=0,int $loc
   $q=$pdo->prepare("SELECT i.id,i.unidad_id,i.titulo,i.fecha_objetivo,i.prioridad,u.ubicacion_id,u.nombre FROM incidencias i JOIN unidades u ON u.id=i.unidad_id WHERE i.estado<>'RESUELTA' AND i.fecha_objetivo IS NOT NULL AND (?=0 OR u.ubicacion_id=?)");$q->execute([$location,$location]);
   foreach($q->fetchAll() as $r)$add($r['fecha_objetivo'],'MANTENIMIENTO','Incidencia · '.$r['titulo'],$r['nombre'].' · '.$r['prioridad'],'incidencias.php?unidad_id='.(int)$r['unidad_id'],$r['fecha_objetivo']<$today);
  }
- if(!$tenant&&!$location)foreach($pdo->query('SELECT * FROM recordatorios WHERE realizado=0 ORDER BY fecha,id')->fetchAll() as $r)$add($r['fecha'],'RECORDATORIO',$r['titulo'],$r['notas']??'','calendario.php?mes='.substr($r['fecha'],0,7).'&tab=recordatorios#recordatorios',$r['fecha']<$today);
- usort($events,static fn($a,$b)=>strcmp($a['date'],$b['date'])?:strcmp($a['type'],$b['type']));return $events;
+ if(!$tenant&&!$location)foreach($pdo->query('SELECT * FROM recordatorios WHERE realizado=0 ORDER BY fecha,id')->fetchAll() as $r){
+  $start=$r['fecha'];$end=$r['fecha_fin']??$start;$late=$end<$today;
+  if($end<$from||$start>$to){if(!$overdue||!$late)continue;}
+  $clock=!empty($r['inicio_utc'])?calendar_local_instant($r['inicio_utc'])->format('H:i'):'';
+  $detail=calendar_reminder_when($r).(!empty($r['ubicacion_evento'])?' · '.$r['ubicacion_evento']:'').(!empty($r['notas'])?' · '.$r['notas']:'');
+  $events[]=['date'=>$start<$from&&!($overdue&&$late)?$from:$start,'date_start'=>$start,'date_end'=>$end,'clock'=>$clock,'type'=>'RECORDATORIO','label'=>$r['titulo'],'detail'=>$detail,'url'=>'calendario.php?mes='.substr($start,0,7).'&tab=recordatorios#recordatorios','late'=>$late];
+ }
+ usort($events,static fn($a,$b)=>strcmp($a['date'],$b['date'])?:strcmp($a['clock']??'',$b['clock']??'')?:strcmp($a['type'],$b['type'])?:strcmp($a['label'],$b['label']));return $events;
 }
