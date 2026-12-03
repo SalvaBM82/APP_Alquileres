@@ -70,7 +70,7 @@ $revisionRows=$tab==='agenda'?array_merge($agendaOverdue,$agendaRows,$reminders)
 <?php if($tab!=='google'):?><section class="panel"><div class="page-head"><h2>Periodo de consulta</h2><div class="actions">
 <?php if($tab!=='agenda'||$filter==='todos'):?>
 <a class="btn outline" href="<?=e('calendario.php?'.http_build_query(['mes'=>$first->modify('-1 month')->format('Y-m'),'tab'=>$tab]+$agendaParams))?>">←</a>
-<form method="get" class="actions"><input type="hidden" name="tab" value="<?=e($tab)?>"><?php if($tab==='agenda'):?><input type="hidden" name="filtro" value="<?=e($filter)?>"><?php endif;?><input type="month" name="mes" value="<?=e($month)?>" required><button class="btn outline">Consultar</button></form>
+<form method="get" class="actions"><input type="hidden" name="tab" value="<?=e($tab)?>"><?php if($tab==='agenda'):?><input type="hidden" name="filtro" value="<?=e($filter)?>"><?php endif;?><input type="month" name="mes" value="<?=e($month)?>" aria-label="Mes de consulta" required onchange="if(this.value!==this.defaultValue && this.checkValidity()) this.form.requestSubmit()"></form>
 <a class="btn outline" href="<?=e('calendario.php?'.http_build_query(['mes'=>$first->modify('+1 month')->format('Y-m'),'tab'=>$tab]+$agendaParams))?>">→</a>
 <?php else:?><span class="muted">Todos los periodos</span><?php endif;?>
 <?php if($manage&&$scheduleReady):?><button type="button" class="btn primary" data-calendar-new>Nuevo evento</button><?php endif;?></div></div></section><?php endif;?><?php if($tab==='calendario'):?><section class="panel"><h2>Vencimientos y citas</h2>
