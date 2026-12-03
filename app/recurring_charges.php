@@ -50,7 +50,7 @@ function sync_recurring_charges(PDO $pdo): int {
     $priceForMonth = $pdo->prepare('SELECT importe FROM cargos_recurrentes_precios WHERE recurrente_id=? AND fecha_efecto<=? ORDER BY fecha_efecto DESC,id DESC LIMIT 1');
     $created = 0;
     $rules=economy_template_rules($pdo);
-    $classify=($rules||$billingReady)?$pdo->prepare('INSERT INTO cargos_clasificacion(cargo_id,naturaleza,usuario_id) VALUES(?,?,?)'):null;
+    $classify=economy_ready($pdo)?$pdo->prepare('INSERT INTO cargos_clasificacion(cargo_id,naturaleza,usuario_id) VALUES(?,?,?)'):null;
     $linkContract=$billingReady?$pdo->prepare('INSERT INTO contrato_cargos(cargo_id,contrato_id,usuario_id) VALUES(?,?,?)'):null;
 
     foreach ($tenants as $tenant) {
@@ -148,7 +148,7 @@ function sync_recurring_charges(PDO $pdo): int {
                 $inserted=$insert->rowCount();
                 if($inserted===1){
                     $cargoId=(int)$pdo->lastInsertId();$actor=(int)(current_user()['id']??0);
-                    $nature=$contractId&&$template['tipo']==='Alquiler'?'COBRAR':($rules[(int)$template['id']]??null);
+                    $nature=($contractId||(int)$template['id']===0)&&$template['tipo']==='Alquiler'?'COBRAR':($rules[(int)$template['id']]??null);
                     if($classify&&$nature)$classify->execute([$cargoId,$nature,$actor]);
                     if($contractId)$linkContract->execute([$cargoId,$contractId,$actor]);
                 }

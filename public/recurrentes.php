@@ -18,7 +18,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    if(!in_array($duration,['INDEFINIDA','TEMPORAL'],true))throw new RuntimeException('Selecciona una duración válida.');
    $end=$duration==='TEMPORAL'?($_POST['fecha_fin']??''):null;
    if($duration==='TEMPORAL'&&(!$end||!is_string($end)||!preg_match('/^\d{4}-\d{2}-\d{2}$/D',$end)||!checkdate((int)substr($end,5,2),(int)substr($end,8,2),(int)substr($end,0,4))))throw new RuntimeException('Indica una fecha de finalización válida para el cargo temporal.');
-   $nature=$_POST['naturaleza']??'REVISAR';
+   $nature=$_POST['naturaleza']??($id?'REVISAR':economy_suggest_nature($type,(string)($_POST['pagado_por']??'Inquilino')));
    if(!in_array($nature,['REVISAR','COBRAR','GASTO'],true))throw new RuntimeException('Clasificación no válida.');
    $priceEffect=trim($_POST['fecha_efecto_precio']??'');$payer=$_POST['pagado_por']??'Inquilino';
    if(!in_array($scope,['unidad','inquilino'],true))throw new RuntimeException('Selecciona el ámbito de la plantilla.');
@@ -98,7 +98,7 @@ function rv(array $row,string $key,$default=''):string{return e($row[$key]??$def
 <div><label>Pagado por *</label><select name="pagado_por"><?php foreach(['Inquilino','Propietario','Otro'] as $v):?><option value="<?=$v?>" <?=rv($form,'pagado_por','Inquilino')===$v?'selected':''?>><?=e($v)?></option><?php endforeach;?></select></div>
 <div><label>Desde *</label><input type="date" name="fecha_inicio" required value="<?=rv($form,'fecha_inicio',date('Y-m-d'))?>"></div>
 <div><label>Precio vigente desde (mes)</label><input type="month" name="fecha_efecto_precio" value="<?=rv($form,'fecha_efecto_precio',date('Y-m'))?>"><small>Si cambias el importe, se aplicará desde este mes a los cargos pendientes. Los pagados no se modifican.</small></div>
-<?php if($rulesReady):?><div><label for="naturaleza">Clasificación económica</label><select name="naturaleza" id="naturaleza"><?php foreach(['REVISAR'=>'Revisar manualmente','COBRAR'=>'Deuda del inquilino','GASTO'=>'Gasto del propietario'] as $v=>$label):?><option value="<?=$v?>" <?=rv($form,'naturaleza','REVISAR')===$v?'selected':''?>><?=e($label)?></option><?php endforeach;?></select><small>Solo afecta a nuevos cargos generados. Los registros existentes conservan su clasificación.</small></div><?php endif;?>
+<?php if($rulesReady):?><div><label for="naturaleza">Clasificación económica</label><select name="naturaleza" id="naturaleza"><?php foreach(['REVISAR'=>'Revisar manualmente','COBRAR'=>'Deuda del inquilino','GASTO'=>'Gasto del propietario'] as $v=>$label):?><option value="<?=$v?>" <?=rv($form,'naturaleza',economy_suggest_nature((string)($form['tipo']??'Alquiler'),(string)($form['pagado_por']??'Inquilino')))===$v?'selected':''?>><?=e($label)?></option><?php endforeach;?></select><small>Se aplicará a los nuevos cargos. Para revisar los anteriores en bloque, utiliza <a href="conciliacion_asistida.php">Conciliación asistida</a>.</small></div><?php endif;?>
 <div><label for="duracion">Duración del cargo *</label><select name="duracion" id="duracion" required><option value="INDEFINIDA" <?=!$isTemporary?'selected':''?>>Indefinida (sin fecha de fin)</option><option value="TEMPORAL" <?=$isTemporary?'selected':''?>>Temporal (hasta una fecha)</option></select><small>La plantilla indefinida permanece vigente aunque cambie el inquilino.</small></div>
 <div id="end-field" <?=!$isTemporary?'hidden':''?>><label for="fecha_fin">Fecha de finalización (solo temporal)</label><input type="date" id="fecha_fin" name="fecha_fin" value="<?=$isTemporary?rv($form,'fecha_fin'):''?>" <?=!$isTemporary?'disabled':''?>><small>Obligatoria únicamente si seleccionas duración temporal.</small></div>
 <div class="full actions"><button class="btn primary">Guardar plantilla</button><a class="btn outline" href="recurrentes.php">Cancelar</a></div></form></section></div><?php endif;?>
@@ -123,6 +123,12 @@ if(recurringForm){
   if(!temporary)endInput.value='';
  }
  duration.addEventListener('change',syncDuration);syncDuration();
+ const nature=recurringForm.querySelector('[name=naturaleza]'),type=recurringForm.querySelector('[name=tipo]'),payer=recurringForm.querySelector('[name=pagado_por]');
+ if(nature&&type&&payer&&<?=empty($form['id'])?'true':'false'?>){
+  let edited=false;nature.addEventListener('change',()=>edited=true);
+  const suggest=()=>{if(edited)return;const t=type.value.trim().toLowerCase();nature.value=t==='alquiler'||(payer.value==='Inquilino'&&['basura','internet','luz','agua','electricidad'].includes(t))?'COBRAR':payer.value==='Propietario'&&['seguro','seguros','seguro de vivienda','seguro del propietario'].includes(t)?'GASTO':'REVISAR';};
+  type.addEventListener('change',suggest);payer.addEventListener('change',suggest);
+ }
  recurringForm.addEventListener('submit',syncDuration);
  document.body.style.overflow='hidden';
  document.getElementById('scope').focus();

@@ -193,3 +193,13 @@ function economy_dashboard_months(array $data,string $period): array {
     }
     return $months;
 }
+
+
+/** Sugerencia conservadora: pagado_por no acredita un pago ni determina por sí solo la deuda. */
+function economy_suggest_nature(string $type,string $payer): string {
+    $type=strtolower(trim($type));
+    if($type==='alquiler')return 'COBRAR';
+    if($payer==='Inquilino'&&in_array($type,['basura','internet','luz','agua','electricidad'],true))return 'COBRAR';
+    if($payer==='Propietario'&&in_array($type,['seguro','seguros','seguro de vivienda','seguro del propietario'],true))return 'GASTO';
+    return 'REVISAR';
+}
