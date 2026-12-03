@@ -1,0 +1,16 @@
+<?php
+declare(strict_types=1);
+if(PHP_SAPI!=='cli'){http_response_code(403);exit;}
+require __DIR__.'/../app/economy_history.php';
+function hc(bool $ok,string $label):void{if(!$ok)throw new RuntimeException('FAIL: '.$label);echo "OK: $label\n";}
+$c=['id'=>1,'periodo'=>'2025-01','fecha'=>'2025-01-01','concepto'=>'Alquiler','tipo'=>'Alquiler','importe'=>'450.00','aplicado'=>'0.00','historico'=>'0.00','naturaleza'=>'REVISAR','estado_pago'=>'PAGADO','pagado_por'=>'Inquilino','recurrente_id'=>0];
+$p=assisted_plan([$c],[],[],[],'2026-12-03');
+$h=history_candidates([$c],[],$p,'2026-12-03');hc(count($h['candidates'])===1,'Marca antigua sin ingreso elegible');
+$i=['id'=>1,'fecha'=>'2025-01-01','concepto'=>'Alquiler enero 2025','importe'=>'450.00','aplicado'=>'0.00','origen'=>'NORMAL','periodo_alquiler'=>'2025-01'];
+$p=assisted_plan([$c],[$i],[],[],'2026-12-03');$h=history_candidates([$c],[$i],$p,'2026-12-03');hc(!$h['candidates']&&$p['payments'][1]['applied']===45000,'Ingreso existente tiene prioridad');
+$i['concepto']='Sin asignar';$i['fecha']='2024-12-01';$i['periodo_alquiler']='2024-12';
+$p=assisted_plan([$c],[$i],[],[],'2026-12-03');$h=history_candidates([$c],[$i],$p,'2026-12-03');hc(!$h['candidates']&&count($h['blocked'])===1,'Ingreso disponible bloquea reconocimiento');
+$c['naturaleza']='COBRAR';$c['historico']='450.00';$t=economy_empty_totals();economy_add_charge($t,$c);
+hc($t['pending']===0&&$t['applied']===0&&$t['historical']===45000,'Pago histórico reduce deuda sin simular aplicación');
+hc(economy_charge_state($c)==='Pago histórico confirmado','Estado explícito');
+$p=assisted_plan([$c],[$i],[],[],'2026-12-03');hc(!$p['payments'],'No se aplica un segundo pago');

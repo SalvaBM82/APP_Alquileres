@@ -17,13 +17,13 @@ function calendar_events(PDO $pdo,string $from,string $to,int $tenant=0,int $loc
   if(($date>=$from&&$date<=$to)||($overdue&&$late&&$date<$today))$events[]=['date'=>$date,'type'=>$type,'label'=>$label,'detail'=>$detail,'url'=>$url,'late'=>$late];
  };
  if(contract_economy_ready($pdo)&&economy_ready($pdo)){
-  $q=$pdo->prepare("SELECT c.id,c.inquilino_id,c.concepto,c.importe,c.aplicado,c.periodo,k.id contrato_id,k.fecha_inicio,k.fecha_salida,k.dia_vencimiento,t.nombre,u.nombre unidad,u.ubicacion_id FROM (".economy_charge_sql().") c JOIN contrato_cargos cc ON cc.cargo_id=c.id JOIN contratos k ON k.id=cc.contrato_id JOIN inquilinos t ON t.id=c.inquilino_id JOIN unidades u ON u.id=k.unidad_id WHERE c.naturaleza='COBRAR' AND c.importe>c.aplicado AND (?=0 OR c.inquilino_id=?) AND (?=0 OR u.ubicacion_id=?)");
+  $q=$pdo->prepare("SELECT c.id,c.inquilino_id,c.concepto,c.importe,c.aplicado,c.historico,c.periodo,k.id contrato_id,k.fecha_inicio,k.fecha_salida,k.dia_vencimiento,t.nombre,u.nombre unidad,u.ubicacion_id FROM (".economy_charge_sql().") c JOIN contrato_cargos cc ON cc.cargo_id=c.id JOIN contratos k ON k.id=cc.contrato_id JOIN inquilinos t ON t.id=c.inquilino_id JOIN unidades u ON u.id=k.unidad_id WHERE c.naturaleza='COBRAR' AND c.importe>c.aplicado+c.historico AND (?=0 OR c.inquilino_id=?) AND (?=0 OR u.ubicacion_id=?)");
   $q->execute([$tenant,$tenant,$location,$location]);$groups=[];
   foreach($q->fetchAll() as $c){
    $date=calendar_due($c['periodo'],(int)$c['dia_vencimiento'],$c['fecha_inicio'],$c['fecha_salida']);if(!$date)continue;
    $key=$c['contrato_id'].':'.$date;
    if(!isset($groups[$key]))$groups[$key]=['date'=>$date,'name'=>$c['nombre'],'unit'=>$c['unidad'],'id'=>(int)$c['contrato_id'],'amount'=>0,'count'=>0];
-   $groups[$key]['amount']+=economy_cents($c['importe'])-economy_cents($c['aplicado']);$groups[$key]['count']++;
+   $groups[$key]['amount']+=economy_charge_pending($c);$groups[$key]['count']++;
   }
   foreach($groups as $g)$add($g['date'],'COBRO',$g['date']<$today?'Saldo vencido por revisar':'Vencimiento de cobro',$g['name'].' · '.$g['unit'].' · '.economy_euro($g['amount']).' · '.$g['count'].' cargos','contrato_movimientos.php?id='.$g['id'],$g['date']<$today);
  }

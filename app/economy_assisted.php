@@ -11,7 +11,7 @@ function assisted_plan(array $charges,array $incomes,array $templates,array $pro
     foreach($charges as $c){
         $id=(int)$c['id'];$nature=$c['naturaleza'];$templateId=(int)($c['recurrente_id']??0);
         $t=$templates[$templateId]??null;
-        $amount=economy_cents($c['importe']);$applied=economy_cents($c['aplicado']);
+        $amount=economy_cents($c['importe']);$applied=economy_cents($c['aplicado'])+economy_historical_amount($c);
         $period=economy_month_param($c['periodo'],'');
         if($period===''||$period>substr($today,0,7)||$c['fecha']>$today)continue;
         if($nature==='REVISAR'&&$applied===0){

@@ -15,5 +15,6 @@ function render_config_tabs(string $active): void {
         'usuarios'=>['Usuarios','index.php?page=usuarios'],
         'copias'=>['Copias de seguridad','backup.php'],
         'auditoria'=>['Historial de cambios','auditoria.php'],
+        'regularizacion'=>['Regularización histórica','regularizacion.php'],
     ],$active,'Configuración');
 }

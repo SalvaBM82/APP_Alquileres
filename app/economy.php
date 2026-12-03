@@ -32,13 +32,28 @@ function economy_receipt_guard(PDO $pdo,string $type,int $id): void {
 function economy_assert_unallocated(PDO $pdo,string $table,int $id): void {
     if(!economy_ready($pdo)||!$id)return;
     economy_lock_record($pdo,$table,$id);
-    if($table==='ingresos')economy_receipt_guard($pdo,'INGRESO',$id);
+    if($table==='ingresos')economy_receipt_guard($pdo,'INGRESO',$id);else economy_historical_guard($pdo,$id);
     $column=$table==='cargos'?'cargo_id':'ingreso_id';
     $q=$pdo->prepare("SELECT id FROM ingresos_aplicaciones WHERE $column=? LIMIT 1 FOR UPDATE");
     $q->execute([$id]);if($q->fetchColumn())throw new RuntimeException('El movimiento tiene cobros conciliados. Desvincúlalos primero en Control de cobros.');
 }
+function economy_historical_ready(?PDO $connection=null): bool {
+    $connection=$connection??($GLOBALS['pdo']??null);
+    if(!$connection instanceof PDO)return false;
+    static $ready=null;
+    if($ready===null)$ready=(int)$connection->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='cargos_pagos_historicos'")->fetchColumn()===1;
+    return $ready;
+}
+function economy_historical_amount(array $c): int {return economy_cents($c['historico']??'0');}
+function economy_charge_pending(array $c): int {return economy_cents($c['importe'])-economy_cents($c['aplicado']??'0')-economy_historical_amount($c);}
+function economy_historical_guard(PDO $pdo,int $id): void {
+    if(!economy_historical_ready($pdo))return;
+    $q=$pdo->prepare('SELECT cargo_id FROM cargos_pagos_historicos WHERE cargo_id=? FOR UPDATE');$q->execute([$id]);
+    if($q->fetchColumn())throw new RuntimeException('Este cargo tiene un pago histórico confirmado. Retira el reconocimiento en Regularización histórica antes de modificarlo o aplicarle un ingreso.');
+}
 function economy_charge_sql(): string {
-    return "SELECT c.*,COALESCE(k.naturaleza,'REVISAR') naturaleza,COALESCE(a.total,0) aplicado,COALESCE(NULLIF(c.mes,''),DATE_FORMAT(c.fecha,'%Y-%m')) periodo FROM cargos c LEFT JOIN cargos_clasificacion k ON k.cargo_id=c.id LEFT JOIN (SELECT cargo_id,SUM(importe) total FROM ingresos_aplicaciones GROUP BY cargo_id)a ON a.cargo_id=c.id";
+    $historical=economy_historical_ready();
+    return "SELECT c.*,COALESCE(k.naturaleza,'REVISAR') naturaleza,COALESCE(a.total,0) aplicado,".($historical?'COALESCE(h.importe,0)':'0')." historico,COALESCE(NULLIF(c.mes,''),DATE_FORMAT(c.fecha,'%Y-%m')) periodo FROM cargos c LEFT JOIN cargos_clasificacion k ON k.cargo_id=c.id LEFT JOIN (SELECT cargo_id,SUM(importe) total FROM ingresos_aplicaciones GROUP BY cargo_id)a ON a.cargo_id=c.id".($historical?' LEFT JOIN cargos_pagos_historicos h ON h.cargo_id=c.id':'');
 }
 function economy_income_sql(): string {
     return "SELECT i.*,COALESCE(a.total,0) aplicado FROM ingresos i LEFT JOIN (SELECT ingreso_id,SUM(importe) total FROM ingresos_aplicaciones GROUP BY ingreso_id)a ON a.ingreso_id=i.id";
@@ -49,6 +64,7 @@ function economy_classify(PDO $pdo,int $tenant,array $ids,string $nature,int $us
     $check=$pdo->prepare('SELECT id FROM ingresos_aplicaciones WHERE cargo_id=? LIMIT 1 FOR UPDATE');
     foreach(array_unique(array_map('intval',$ids)) as $id){
         $q->execute([$id]);if((int)$q->fetchColumn()!==$tenant)throw new RuntimeException('Cargo ajeno al inquilino seleccionado.');
+        if($nature!=='COBRAR')economy_historical_guard($pdo,$id);
         $check->execute([$id]);
         if($check->fetchColumn()&&$nature!=='COBRAR')throw new RuntimeException('Desvincula los cobros antes de reclasificar este cargo.');
         if($nature==='REVISAR')$pdo->prepare('DELETE FROM cargos_clasificacion WHERE cargo_id=?')->execute([$id]);
@@ -73,6 +89,7 @@ function economy_apply(PDO $pdo,int $tenant,int $income,array $amounts,int $user
             if($fContract!==$cContract)throw new RuntimeException('Una compensación de fianza solo se aplica a cargos del mismo contrato.');
         }
         if(!$c||$c['naturaleza']!=='COBRAR')throw new RuntimeException('Solo se pueden conciliar cargos clasificados como deuda del mismo inquilino.');
+        economy_historical_guard($pdo,$id);
         $sumC->execute([$id]);$due=economy_cents($c['importe'])-economy_cents($sumC->fetchColumn());
         if($cents>$due)throw new RuntimeException('El importe supera la deuda pendiente del cargo.');
         $insert->execute([$income,$id,economy_decimal($cents),$user]);$available-=$cents;
@@ -99,7 +116,7 @@ function economy_deposit_plan(PDO $pdo,int $tenant,int $deposit,int $damage,int 
         if($contract&&(int)$links[$c['id']]!==$contract)continue;
         if($c['naturaleza']==='REVISAR')throw new RuntimeException('Hay cargos sin clasificar. Revisa Control de cobros antes de liquidar la fianza.');
         if($c['naturaleza']!=='COBRAR')continue;
-        $pending=economy_cents($c['importe'])-economy_cents($c['aplicado']);
+        $pending=economy_charge_pending($c);
         if($pending<0)throw new RuntimeException('Hay un cargo con exceso de aplicaciones. Revisa la conciliación.');
         $debt+=$pending;
         $part=min($pending,$left);if($part>0)$plan[(int)$c['id']]=$part;$left-=$part;
@@ -119,13 +136,13 @@ function economy_template_rules(PDO $pdo): array {
 
 /** Importes en céntimos; los periodos representan el cargo, no la fecha de caja. */
 function economy_empty_totals(): array {
-    return ['due'=>0,'applied'=>0,'pending'=>0,'expense'=>0,'review'=>0,'review_amount'=>0];
+    return ['due'=>0,'applied'=>0,'historical'=>0,'pending'=>0,'expense'=>0,'review'=>0,'review_amount'=>0];
 }
 function economy_add_charge(array &$totals,array $charge): void {
     $amount=economy_cents($charge['importe']);
     if($charge['naturaleza']==='COBRAR'){
         $applied=economy_cents($charge['aplicado']);
-        $totals['due']+=$amount;$totals['applied']+=$applied;$totals['pending']+=$amount-$applied;
+        $totals['due']+=$amount;$totals['applied']+=$applied;$totals['historical']+=economy_historical_amount($charge);$totals['pending']+=economy_charge_pending($charge);
     }elseif($charge['naturaleza']==='GASTO')$totals['expense']+=$amount;
     else {$totals['review']++;$totals['review_amount']+=$amount;}
 }
@@ -248,6 +265,7 @@ function economy_payment_type(string $type): string {
 function economy_charge_state(array $c): string {
     if(($c['naturaleza']??'REVISAR')!=='COBRAR')return ($c['estado_pago']??'')==='PAGADO'?'Pagado (manual)':'Pendiente (manual)';
     $applied=economy_cents($c['aplicado']??'0');$amount=economy_cents($c['importe']);
+    if(economy_historical_amount($c)>0&&economy_charge_pending($c)<=0)return 'Pago histórico confirmado';
     if($applied>=$amount)return 'Pagado';
     if($applied>0)return 'Parcial';
     return ($c['estado_pago']??'')==='PAGADO'?'Sin conciliar (marcado pagado)':'Pendiente';
