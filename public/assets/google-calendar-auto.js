@@ -1,7 +1,32 @@
 (() => {
  'use strict';
  const meta=document.querySelector('meta[name="gc-auto-csrf"]');if(!meta)return;
- let busy=false,disabled=false,attempt=0,force=meta.dataset.pending==='1';
+ let busy=false,disabled=false,attempt=0,force=meta.dataset.pending==='1',refreshing=false,stale=false,submitting=false;
+
+ const revision=document.querySelector('[data-gc-calendar-revision]');
+ const safeToRefresh=()=>{
+  if(document.visibilityState!=='visible'||submitting||document.querySelector('dialog[open],.modal-backdrop:not([hidden])'))return false;
+  const focused=document.activeElement;
+  if(focused&&focused.matches('input,textarea,select,[contenteditable="true"]'))return false;
+  return !Array.from(document.querySelectorAll('input[type="month"]')).some(input=>input.value!==input.defaultValue);
+ };
+ function applyRefresh(){
+  if(stale&&safeToRefresh()){submitting=true;location.reload();}
+ }
+ async function refreshCalendar(){
+  if(!revision||refreshing||submitting||document.visibilityState==='hidden')return;
+  refreshing=true;
+  try{
+   const res=await fetch(revision.dataset.gcRefreshUrl,{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});
+   if(!res.ok||res.redirected)return;
+   const data=await res.json();
+   if(typeof data.revision==='string'){stale=data.revision!==revision.dataset.gcCalendarRevision;applyRefresh();}
+  }catch(e){}finally{refreshing=false;}
+ }
+ document.addEventListener('submit',()=>{submitting=true;},true);
+ document.addEventListener('close',()=>setTimeout(applyRefresh,0),true);
+ document.addEventListener('focusout',()=>setTimeout(applyRefresh,0),true);
+
  function update(data){
   const status=document.querySelector('[data-gc-auto-status]'),last=document.querySelector('[data-gc-last-sync]'),error=document.querySelector('[data-gc-auto-error]');
   if(data.last_sync&&last)last.textContent=data.last_sync;
@@ -14,8 +39,8 @@
   if(error&&data.status==='retry'){error.textContent=data.message||'No se pudo sincronizar.';error.hidden=false;}
  }
  async function tick(){
-  if(disabled||busy||document.visibilityState==='hidden')return;
-  if(!force&&Date.now()-attempt<55000)return;
+  if(disabled||busy||submitting)return;
+  if(!force&&Date.now()-attempt<55000){await refreshCalendar();return;}
   busy=true;attempt=Date.now();force=false;
   try{
    const body=new URLSearchParams({action:'auto_sync',csrf:meta.content});
@@ -24,9 +49,10 @@
    const data=await res.json();
    if(data.status==='disabled')disabled=true;
    update(data);
+   if(data.ok&&data.status!=='disabled')await refreshCalendar();
   }catch(e){update({status:'retry'});}
   finally{busy=false;}
  }
  tick();setInterval(tick,60000);
- document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')tick();});
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){applyRefresh();tick();}});
 })();
