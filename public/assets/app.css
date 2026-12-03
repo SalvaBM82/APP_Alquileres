@@ -457,7 +457,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--blue)}
 @media(max-width:380px){.app-topbar .app-topbar-brand{width:125px}.app-topbar .app-topbar-brand img{width:125px!important}.app-theme-select{width:76px}.dashboard-kpis{grid-template-columns:1fr}}
 /* Apariencia oscura, elegida localmente; no altera la identidad guardada en SQL. */
 html[data-app-theme="dark"]{color-scheme:dark;--ink:#e7edf7;--muted:#a9b7cb;--line:#344155;--bg:#111827;--surface:#1b2638;--surface-soft:#222f43;--accent:#a9c8ff;--accent-soft:#293d5d;--green:#77dda8;--red:#ff9da5;--warning:#f8ce81;--shadow-soft:none;--shadow-hover:0 4px 16px #0003}
-html[data-app-theme="dark"] .app-topbar-brand img{background:#fff;border-radius:6px;object-position:left center}
+html[data-app-theme="dark"] .app-topbar-brand .app-logo-custom{background:#fff;border-radius:6px;object-position:left center}
 html[data-app-theme="dark"] .app-topbar-user strong{color:var(--ink)}
 html[data-app-theme="dark"] .btn.danger{background:#492b37;border-color:#70404d;color:var(--red)}
 html[data-app-theme="dark"] .tone-positive .kpi-icon{background:#204336}
@@ -499,3 +499,12 @@ html[data-app-theme="dark"] .economy-bar-applied{background:#6f94da}
 html[data-app-theme="dark"] :is(a,button,input,select,textarea):focus-visible{outline:2px solid #a9c8ff;outline-offset:2px}
 html[data-app-theme="dark"] .charge-list-toolbar select{background:var(--surface);color:var(--ink);border-color:var(--line)}
 html[data-app-theme="dark"] .ec-actions select{background:var(--surface);color:var(--ink)}
+
+
+/* Marca incluida: PNG transparentes, misma caja de cabecera en ambos temas. */
+img.app-logo-dark,.app-topbar .app-topbar-brand img.app-logo-dark{display:none}
+html[data-app-theme="dark"] img.app-logo-light,html[data-app-theme="dark"] .app-topbar .app-topbar-brand img.app-logo-light{display:none}
+html[data-app-theme="dark"] img.app-logo-dark,html[data-app-theme="dark"] .app-topbar .app-topbar-brand img.app-logo-dark{display:block}
+.app-topbar .app-topbar-brand :is(.app-logo-light,.app-logo-dark){background:transparent;border-radius:0}
+.app-logo-preview img{max-width:100%;width:270px;height:58px;object-fit:contain;object-position:left center}
+@media print{html[data-app-theme="dark"] img.app-logo-dark{display:none!important}html[data-app-theme="dark"] img.app-logo-light{display:block!important}}

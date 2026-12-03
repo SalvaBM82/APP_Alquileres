@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/icons.php';
+require_once __DIR__.'/branding.php';
 /** Cabecera única. Los filtros superiores pertenecen al resumen/listados
  * generales; los módulos conservan sus propios filtros.
  */
@@ -26,7 +27,7 @@ function render_topbar(string $page='dashboard'): void {
     </script>
     <header class="topbar app-topbar">
         <a class="brand app-topbar-brand" href="index.php?page=dashboard" aria-label="Resumen general">
-            <img src="<?=e(app_setting('logo_url','assets/logo.svg'))?>" alt="<?=e(app_setting('nombre_app','APP Alquileres'))?>" width="230" height="52">
+            <?php app_render_logo((string)app_setting('logo_url','assets/logo.svg'),(string)app_setting('nombre_app','APP Alquileres'));?>
         </a>
         <div class="userbox app-topbar-tools">
             <form method="get" action="index.php" class="app-topbar-filters" aria-label="Filtros del resumen y listados generales">
