@@ -18,14 +18,48 @@ function gc_secret(string $value,bool $decrypt=false): string {
  else{$iv=random_bytes(12);$tag='';$cipher=openssl_encrypt($value,'aes-256-gcm',$key,OPENSSL_RAW_DATA,$iv,$tag);$out=$cipher===false?false:base64_encode($iv.$tag.$cipher);}
  if($out===false)throw new RuntimeException('No se pudo procesar la credencial.');return $out;
 }
+// Trust only the local administrator's CA configuration or PHP's bundled CA store.
+function gc_ca_candidates(): array {
+ $dirs=[dirname((string)ini_get('extension_dir')),PHP_BINDIR,dirname((string)php_ini_loaded_file())];
+ $paths=[__DIR__.'/../config/cacert.pem',(string)ini_get('openssl.cafile')];
+ foreach($dirs as $dir){if($dir===''||$dir==='.')continue;foreach(['/extras/ssl/cacert.pem','/extras/ssl/curl-ca-bundle.crt','/cacert.pem','/curl-ca-bundle.crt'] as $suffix)$paths[]=$dir.$suffix;}
+ $out=[];foreach($paths as $path){if($path!==''&&is_file($path)&&is_readable($path)){$real=realpath($path);if($real!==false)$out[]=$real;}}
+ return array_values(array_unique($out));
+}
+function gc_transport_message(int $errno,string $stage): string {
+ $hint=match($errno){
+  5,6=>'No se puede resolver el servidor DNS de Google.',
+  7=>'No se puede establecer una conexión HTTPS con Google. Revisa el firewall o proxy.',
+  28=>'Tiempo de conexión agotado. Revisa Internet, firewall o proxy.',
+  35=>'Falló la negociación TLS. Revisa OpenSSL, fecha y hora del equipo.',
+  60,77=>'Certificado CA no disponible o no válido. Descarga cacert.pem desde https://curl.se/docs/caextract.html y guárdalo en config/cacert.pem o configura curl.cainfo en PHP.',
+  default=>'Revisa la conexión HTTPS, el proxy y la configuración de cURL.'
+ };
+ return 'Google Calendar · '.$stage.' · cURL '.$errno.': '.$hint;
+}
 function gc_request(string $url,string $method='GET',?array $body=null,string $token='',bool $form=false): array {
  $h=curl_init($url);$headers=['Accept: application/json'];
  if($token!=='')$headers[]='Authorization: Bearer '.$token;
  if($body!==null){$headers[]='Content-Type: '.($form?'application/x-www-form-urlencoded':'application/json');curl_setopt($h,CURLOPT_POSTFIELDS,$form?http_build_query($body):json_encode($body,JSON_THROW_ON_ERROR));}
- curl_setopt_array($h,[CURLOPT_CUSTOMREQUEST=>$method,CURLOPT_HTTPHEADER=>$headers,CURLOPT_RETURNTRANSFER=>true,CURLOPT_CONNECTTIMEOUT=>8,CURLOPT_TIMEOUT=>25,CURLOPT_FOLLOWLOCATION=>false]);
- $raw=curl_exec($h);$status=(int)curl_getinfo($h,CURLINFO_HTTP_CODE);curl_close($h);
- if($raw===false||$status<200||$status>=300)throw new RuntimeException('Google Calendar: HTTP '.$status.'.',$status);
- return $raw===''?[]:json_decode($raw,true,512,JSON_THROW_ON_ERROR);
+ curl_setopt_array($h,[CURLOPT_CUSTOMREQUEST=>$method,CURLOPT_HTTPHEADER=>$headers,CURLOPT_RETURNTRANSFER=>true,CURLOPT_CONNECTTIMEOUT=>8,CURLOPT_TIMEOUT=>25,CURLOPT_FOLLOWLOCATION=>false,CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2]);
+ $stage=parse_url($url,PHP_URL_HOST)==='oauth2.googleapis.com'?'Autorización':'Calendario';
+ try{
+  $raw=curl_exec($h);$errno=curl_errno($h);
+  // Only retry certificate failures: no HTTP request could have been delivered.
+  if($raw===false&&in_array($errno,[60,77],true)){
+   if(PHP_OS_FAMILY==='Windows'&&defined('CURLSSLOPT_NATIVE_CA')){
+    if(curl_setopt($h,CURLOPT_SSL_OPTIONS,constant('CURLSSLOPT_NATIVE_CA'))){$raw=curl_exec($h);$errno=curl_errno($h);}
+   }
+   foreach(gc_ca_candidates() as $ca){
+    if($raw!==false||!in_array($errno,[60,77],true))break;
+    if(curl_setopt($h,CURLOPT_CAINFO,$ca)){$raw=curl_exec($h);$errno=curl_errno($h);}
+   }
+  }
+  $status=(int)curl_getinfo($h,CURLINFO_HTTP_CODE);
+  if($raw===false||$status===0)throw new RuntimeException(gc_transport_message($errno,$stage));
+  if($status<200||$status>=300)throw new RuntimeException('Google Calendar · '.$stage.' · HTTP '.$status.'.',$status);
+  return $raw===''?[]:json_decode($raw,true,512,JSON_THROW_ON_ERROR);
+ }finally{curl_close($h);}
 }
 function gc_token(array $args): array {
  $c=gc_config();return gc_request('https://oauth2.googleapis.com/token','POST',$args+['client_id'=>$c['client_id'],'client_secret'=>$c['client_secret']],'',true);
