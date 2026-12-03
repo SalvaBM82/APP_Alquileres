@@ -14,6 +14,8 @@ function render_sidebar(string $active): void {
             ['ubicaciones','ubicaciones.php','🏢','Ubicaciones e inmuebles'],
             ['inquilinos','index.php?page=inquilinos','👥','Inquilinos'],
             ['contratos','contratos.php','📄','Contratos'],
+            ['propietarios','propietarios.php','👤','Propietarios'],
+            ['documentos','documentos.php','📁','Documentos'],
         ],
         'ECONOMÍA' => [
             ['cobros','cobros.php','💳','Control de cobros'],

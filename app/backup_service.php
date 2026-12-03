@@ -153,8 +153,8 @@ function backup_db_command(PDO $pdo,bool $dump,?string $input,?string $output): 
         $quote=static function($v): string {return '"'.str_replace(["\\","\"","\r","\n"],["\\\\","\\\"","\\r","\\n"],(string)$v).'"';};
         $content="[client]\nuser=".$quote($cfg['db_user'])."\npassword=".$quote($cfg['db_pass'])."\n";
         if(file_put_contents($opts,$content)!==strlen($content))throw new RuntimeException('No se pudieron preparar las credenciales temporales.');
-        $cmd=[$bin,'--defaults-extra-file='.$opts,'--protocol=TCP','--host='.$cfg['db_host'],'--port='.$target['port'],'--default-character-set=utf8mb4'];
-        if($dump){$cmd=array_merge($cmd,['--single-transaction','--quick','--skip-lock-tables','--hex-blob']);if(!$maria)$cmd=array_merge($cmd,['--column-statistics=0','--no-tablespaces']);}
+        $cmd=[$bin,'--defaults-extra-file='.$opts,'--protocol=TCP','--host='.$cfg['db_host'],'--port='.$target['port'],'--default-character-set=utf8mb4','--max-allowed-packet=64M'];
+        if($dump){$cmd=array_merge($cmd,['--single-transaction','--quick','--skip-lock-tables','--hex-blob','--skip-extended-insert']);if(!$maria)$cmd=array_merge($cmd,['--column-statistics=0','--no-tablespaces']);}
         $cmd[]=$target['db'];backup_run($cmd,$input,$output);
     }finally{@unlink($opts);}
 }

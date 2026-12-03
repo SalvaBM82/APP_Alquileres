@@ -95,3 +95,6 @@ Resumen, Estadísticas y matriz anual de Control de cobros atribuyen cargos y fi
 La comparativa de Estadísticas consolida contratos por ubicación y unidad, con acceso al detalle por contrato. Las tres agrupaciones describen los mismos movimientos, sin duplicar importes dentro de una agrupación.
 
 Prueba aislada de agregación (sin DB): `php scripts/test_economy_properties.php`. La atribución real necesita pruebas de integración con MySQL/MariaDB.
+
+## Gestión ampliada
+Importar `migrations/20261203_gestion_ampliada.sql` después de las migraciones de conciliación y contratos. Propietarios permite asociar arrendadores a ubicaciones y contratos independientemente. Documentos admite PDF/JPG/PNG/WebP hasta 5 MB; guarda contenido privado en MEDIUMBLOB con SHA-256, incluido en las copias SQL. Archivo en lugar de borrado físico. Para restaurar copias con documentos, configura max_allowed_packet y límites PHP; los clientes usan 64M y volcados sin INSERT extendidos. Las importaciones web admiten hasta 512 MB si PHP lo permite; para mayores volúmenes usa el cliente SQL bajo supervisión del administrador. Las copias anteriores a la migración no incluyen estas tablas.
