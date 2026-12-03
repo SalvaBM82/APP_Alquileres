@@ -56,6 +56,15 @@ function contracts_save(PDO $pdo,array $input,int $actor): int {
         $q=$pdo->prepare('SELECT id FROM inquilinos WHERE id=? FOR UPDATE');$q->execute([$tenant]);if(!$q->fetchColumn())throw new RuntimeException('Inquilino no encontrado.');
         $q=$pdo->prepare('SELECT u.estado unidad_estado,l.estado ubicacion_estado FROM unidades u JOIN ubicaciones l ON l.id=u.ubicacion_id WHERE u.id=? FOR UPDATE');$q->execute([$unit]);$u=$q->fetch();if(!$u)throw new RuntimeException('Unidad no encontrada.');
         if(!$id&&!$exit&&($u['unidad_estado']!=='ACTIVA'||$u['ubicacion_estado']!=='ACTIVA'))throw new RuntimeException('Selecciona una unidad y ubicación activas para una nueva ocupación abierta.');
+        $cutover=contract_billing_month($pdo,$tenant);
+        if($cutover){
+            contract_assert_months($pdo,$tenant,$id,$start,$exit,$cutover);
+            if($old){
+                $q=$pdo->prepare("SELECT MIN(c.mes) primero,MAX(c.mes) ultimo FROM cargos c JOIN contrato_cargos cc ON cc.cargo_id=c.id WHERE cc.contrato_id=? AND c.recurrente_id IS NOT NULL AND c.mes>=?");
+                $q->execute([$id,$cutover]);$generated=$q->fetch();
+                if($generated['primero']&&($start!==$old['fecha_inicio']||$rent!==economy_cents($old['renta_mensual'])||($exit&&substr($exit,0,7)<$generated['ultimo'])))throw new RuntimeException('El contrato ya generó cargos. No cambies su inicio o renta ni cierres antes de un mes facturado. Para nuevas condiciones registra otro contrato desde un mes posterior.');
+            }
+        }
         $limit=$exit??'9999-12-31';
         $q=$pdo->prepare("SELECT id,inquilino_id,unidad_id FROM contratos WHERE id<>? AND (inquilino_id=? OR unidad_id=?) AND fecha_inicio<=? AND COALESCE(fecha_salida,'9999-12-31')>=? LIMIT 1 FOR UPDATE");
         $q->execute([$id,$tenant,$unit,$limit,$start]);$overlap=$q->fetch();
@@ -68,4 +77,23 @@ function contracts_save(PDO $pdo,array $input,int $actor): int {
         }
         $pdo->commit();return $id;
     }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+}
+
+function contract_billing_ready(PDO $pdo): bool {
+ static $ready=null;
+ if($ready===null)$ready=contracts_ready($pdo)&&(int)$pdo->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='contratos_facturacion'")->fetchColumn()===1;
+ return $ready;
+}
+function contract_billing_month(PDO $pdo,int $tenant): string {
+ if(!contract_billing_ready($pdo))return '';
+ $q=$pdo->prepare('SELECT desde_mes FROM contratos_facturacion WHERE inquilino_id=?');$q->execute([$tenant]);return (string)$q->fetchColumn();
+}
+/** Solo una ocupación por mes facturado; el sistema anterior no admite prorrateos. */
+function contract_assert_months(PDO $pdo,int $tenant,int $id,string $start,?string $exit,string $cutover): void {
+ if(!$cutover)return;
+ $from=max(substr($start,0,7),$cutover);$to=$exit?substr($exit,0,7):'9999-12';
+ if($from>$to)return;
+ $q=$pdo->prepare("SELECT id FROM contratos WHERE inquilino_id=? AND id<>? AND LEFT(fecha_inicio,7)<=? AND COALESCE(LEFT(fecha_salida,7),'9999-12')>=? LIMIT 1 FOR UPDATE");
+ $q->execute([$tenant,$id,$to,$from]);
+ if($q->fetchColumn())throw new RuntimeException('La facturación mensual no admite dos contratos del mismo inquilino en un mismo mes. Ajusta la transición a meses distintos; no se realizan prorrateos automáticos.');
 }

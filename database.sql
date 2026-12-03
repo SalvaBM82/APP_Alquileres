@@ -328,3 +328,12 @@ CREATE TABLE IF NOT EXISTS fianzas_devoluciones (
  INDEX idx_fd_fianza (fianza_id),
  CONSTRAINT fk_fd_fianza FOREIGN KEY(fianza_id) REFERENCES fianzas(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
+
+-- Transición voluntaria a facturación contractual a partir de un mes completo.
+CREATE TABLE IF NOT EXISTS contratos_facturacion (
+ inquilino_id INT UNSIGNED PRIMARY KEY,
+ desde_mes CHAR(7) NOT NULL,
+ usuario_id INT UNSIGNED NOT NULL,
+ creado_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ CONSTRAINT fk_cfact_inquilino FOREIGN KEY(inquilino_id) REFERENCES inquilinos(id) ON DELETE RESTRICT
+) ENGINE=InnoDB;

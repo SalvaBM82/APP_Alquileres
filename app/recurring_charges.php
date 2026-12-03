@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/economy.php';
+require_once __DIR__.'/contract_economy.php';
 
 /**
  * Genera los cargos recurrentes que correspondan hasta el mes actual.
@@ -10,6 +11,12 @@ require_once __DIR__.'/economy.php';
 function sync_recurring_charges(PDO $pdo): int {
     // Las consultas de usuarios de lectura no deben crear movimientos.
     if ((current_user()['rol'] ?? '') === 'LECTURA') return 0;
+    // La creación del cargo, su clasificación y su vínculo son atómicos.
+    $ownTransaction=!$pdo->inTransaction();
+    if($ownTransaction)$pdo->beginTransaction();
+    try {
+    $billingReady=contract_economy_ready($pdo)&&contract_billing_ready($pdo)&&economy_rules_ready($pdo);
+    if($billingReady){$pdo->query('SELECT id FROM inquilinos ORDER BY id FOR UPDATE')->fetchAll();}
     $templates = $pdo->query("SELECT * FROM cargos_recurrentes WHERE activo=1 ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);
     $byUnit = [];
     $byTenant = [];
@@ -29,6 +36,12 @@ function sync_recurring_charges(PDO $pdo): int {
           AND (fecha_entrada IS NOT NULL OR fecha_salida IS NULL OR fecha_salida >= ?)");
     $tenantQ->execute([$currentMonth->modify('last day of this month')->format('Y-m-d'), $currentMonth->format('Y-m-d')]);
     $tenants = $tenantQ->fetchAll(PDO::FETCH_ASSOC);
+    if($billingReady){
+        $q=$pdo->prepare('SELECT inquilino_id,desde_mes FROM contratos_facturacion WHERE desde_mes<=?');$q->execute([$currentMonth->format('Y-m')]);$managed=$q->fetchAll(PDO::FETCH_KEY_PAIR);
+        $tenants=array_values(array_filter($tenants,fn($t)=>!isset($managed[$t['id']])));
+        $q=$pdo->prepare("SELECT c.inquilino_id id,c.unidad_id,c.fecha_inicio fecha_entrada,c.fecha_salida,c.renta_mensual alquiler_mensual,c.id contrato_id,b.desde_mes FROM contratos c JOIN contratos_facturacion b ON b.inquilino_id=c.inquilino_id WHERE b.desde_mes<=? AND c.fecha_inicio<=? AND (c.fecha_salida IS NULL OR LEFT(c.fecha_salida,7)>=b.desde_mes) ORDER BY c.inquilino_id,c.fecha_inicio");
+        $q->execute([$currentMonth->format('Y-m'),$currentMonth->modify('last day of this month')->format('Y-m-d')]);$tenants=array_merge($tenants,$q->fetchAll());
+    }
     $exists = $pdo->prepare("SELECT id FROM cargos WHERE inquilino_id=? AND tipo=? AND mes=? AND (LOWER(TRIM(concepto))=LOWER(TRIM(?)) OR (recurrente_id=? AND periodo_recurrente=?)) LIMIT 1");
     $existsRent = $pdo->prepare("SELECT id FROM cargos WHERE inquilino_id=? AND tipo='Alquiler' AND mes=? LIMIT 1");
     $rentConfiguredQ = $pdo->prepare("SELECT COUNT(*) FROM cargos_recurrentes WHERE tipo='Alquiler' AND (unidad_id=? OR inquilino_id=?)");
@@ -37,10 +50,11 @@ function sync_recurring_charges(PDO $pdo): int {
     $priceForMonth = $pdo->prepare('SELECT importe FROM cargos_recurrentes_precios WHERE recurrente_id=? AND fecha_efecto<=? ORDER BY fecha_efecto DESC,id DESC LIMIT 1');
     $created = 0;
     $rules=economy_template_rules($pdo);
-    $classify=$rules?$pdo->prepare('INSERT INTO cargos_clasificacion(cargo_id,naturaleza,usuario_id) VALUES(?,?,?)'):null;
+    $classify=($rules||$billingReady)?$pdo->prepare('INSERT INTO cargos_clasificacion(cargo_id,naturaleza,usuario_id) VALUES(?,?,?)'):null;
+    $linkContract=$billingReady?$pdo->prepare('INSERT INTO contrato_cargos(cargo_id,contrato_id,usuario_id) VALUES(?,?,?)'):null;
 
     foreach ($tenants as $tenant) {
-        $tenantId = (int)$tenant['id'];
+        $tenantId = (int)$tenant['id'];$contractId=(int)($tenant['contrato_id']??0);
         $unitId = (int)($tenant['unidad_id'] ?? 0);
         $tenantTemplates = $byTenant[$tenantId] ?? [];
         $unitTemplates = $byUnit[$unitId] ?? [];
@@ -60,7 +74,8 @@ function sync_recurring_charges(PDO $pdo): int {
         // el campo de alquiler mensual del inquilino sigue generando el alquiler.
         $rentConfiguredQ->execute([$unitId, $tenantId]);
         $hasRentConfiguration = (int)$rentConfiguredQ->fetchColumn() > 0;
-        if (!$hasRentConfiguration && !empty($tenant['fecha_entrada']) && (float)$tenant['alquiler_mensual'] > 0) {
+        if($contractId)$effective=array_values(array_filter($effective,fn($t)=>$t['tipo']!=='Alquiler'));
+        if (($contractId||!$hasRentConfiguration) && !empty($tenant['fecha_entrada']) && (float)$tenant['alquiler_mensual'] > 0) {
             $effective[] = [
                 'id' => 0, 'tipo' => 'Alquiler', 'concepto' => 'Alquiler mensual',
                 'importe' => (float)$tenant['alquiler_mensual'], 'periodicidad' => 'MENSUAL',
@@ -72,6 +87,7 @@ function sync_recurring_charges(PDO $pdo): int {
         $tenantStart = !empty($tenant['fecha_entrada'])
             ? new DateTimeImmutable(substr($tenant['fecha_entrada'], 0, 7).'-01')
             : $currentMonth;
+        if($contractId){$cutover=new DateTimeImmutable($tenant['desde_mes'].'-01');if($cutover>$tenantStart)$tenantStart=$cutover;}
         $limit = $currentMonth;
         if (!empty($tenant['fecha_salida'])) {
             $exitMonth = new DateTimeImmutable(substr($tenant['fecha_salida'], 0, 7).'-01');
@@ -130,12 +146,17 @@ function sync_recurring_charges(PDO $pdo): int {
                     (int)$template['id'], $monthKey
                 ]);
                 $inserted=$insert->rowCount();
-                if($inserted===1&&$classify&&isset($rules[(int)$template['id']])){
-                    $classify->execute([(int)$pdo->lastInsertId(),$rules[(int)$template['id']],(int)(current_user()['id']??0)]);
+                if($inserted===1){
+                    $cargoId=(int)$pdo->lastInsertId();$actor=(int)(current_user()['id']??0);
+                    $nature=$contractId&&$template['tipo']==='Alquiler'?'COBRAR':($rules[(int)$template['id']]??null);
+                    if($classify&&$nature)$classify->execute([$cargoId,$nature,$actor]);
+                    if($contractId)$linkContract->execute([$cargoId,$contractId,$actor]);
                 }
                 $created += $inserted;
             }
         }
     }
+    if($ownTransaction)$pdo->commit();
     return $created;
+    }catch(Throwable $e){if($ownTransaction&&$pdo->inTransaction())$pdo->rollBack();throw $e;}
 }

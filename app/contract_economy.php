@@ -27,7 +27,7 @@ function contract_attach(PDO $pdo,int $contract,string $kind,array $ids,int $act
   if(!$row||(int)$row['inquilino_id']!==$tenant)throw new RuntimeException('Movimiento ajeno al inquilino.');
   $existing=contract_movement_id($pdo,$kind,$id);if($existing===$contract)continue;if($existing)throw new RuntimeException('Movimiento asignado a otro contrato.');
   if($kind==='cargos'){
-   $check=$pdo->prepare("SELECT COUNT(*) FROM ingresos_aplicaciones a JOIN ingresos i ON i.id=a.ingreso_id LEFT JOIN contrato_fianzas cf ON cf.fianza_id=i.fianza_id WHERE a.cargo_id=? AND i.origen='COMPENSACION_DEUDA' AND (cf.contrato_id IS NULL OR cf.contrato_id<>?)");
+   $check=$pdo->prepare("SELECT COUNT(*) FROM ingresos_aplicaciones a JOIN ingresos i ON i.id=a.ingreso_id LEFT JOIN contrato_fianzas cf ON cf.fianza_id=i.fianza_id WHERE a.cargo_id=? AND i.origen='COMPENSACION_DEUDA' AND cf.contrato_id IS NOT NULL AND cf.contrato_id<>?");
   }else{
    $check=$pdo->prepare("SELECT COUNT(*) FROM ingresos i JOIN ingresos_aplicaciones a ON a.ingreso_id=i.id LEFT JOIN contrato_cargos cc ON cc.cargo_id=a.cargo_id WHERE i.fianza_id=? AND (cc.contrato_id IS NULL OR cc.contrato_id<>?)");
   }
@@ -53,4 +53,25 @@ function contract_refund_record(PDO $pdo,int $id,array $post,int $actor): void {
 }
 function contract_refund_rows(PDO $pdo): array {
  return $pdo->query("SELECT f.*,t.nombre,cf.contrato_id,CASE WHEN v.fianza_id IS NULL THEN 0 ELSE 1 END verificada,COALESCE(d.total,0) devuelto FROM fianzas f JOIN inquilinos t ON t.id=f.inquilino_id LEFT JOIN contrato_fianzas cf ON cf.fianza_id=f.id LEFT JOIN fianzas_devolucion_control v ON v.fianza_id=f.id LEFT JOIN (SELECT fianza_id,SUM(importe) total FROM fianzas_devoluciones GROUP BY fianza_id)d ON d.fianza_id=f.id WHERE f.liquidada=1 ORDER BY f.fecha DESC,f.id DESC")->fetchAll();
+}
+
+function contract_billing_activate(PDO $pdo,int $contract,string $month,int $actor): void {
+ if(!contract_economy_ready($pdo)||!contract_billing_ready($pdo)||!economy_rules_ready($pdo))throw new RuntimeException('Instala todas las migraciones anteriores.');
+ $current=date('Y-m');$next=(new DateTimeImmutable($current.'-01'))->modify('+1 month')->format('Y-m');
+ if(!in_array($month,[$current,$next],true))throw new RuntimeException('Selecciona el mes actual o el siguiente.');
+ $q=$pdo->prepare('SELECT * FROM contratos WHERE id=?');$q->execute([$contract]);$c=$q->fetch();if(!$c)throw new RuntimeException('Contrato no encontrado.');
+ $tenant=(int)$c['inquilino_id'];economy_lock_tenant($pdo,$tenant);
+ $q=$pdo->prepare('SELECT * FROM contratos WHERE inquilino_id=? ORDER BY fecha_inicio,id FOR UPDATE');$q->execute([$tenant]);$contracts=$q->fetchAll();
+ if(contract_billing_month($pdo,$tenant))throw new RuntimeException('La facturación contractual ya está configurada.');
+ $covered=false;$last='';
+ foreach($contracts as $r){
+  $start=max(substr($r['fecha_inicio'],0,7),$month);$end=$r['fecha_salida']?substr($r['fecha_salida'],0,7):'9999-12';
+  if($start>$end)continue;
+  if($last!==''&&$start<=$last)throw new RuntimeException('Hay dos contratos en el mismo mes. Revisa las fechas antes de activar.');
+  $last=$end;if($start===$month)$covered=true;
+ }
+ if(!$covered)throw new RuntimeException('Registra un contrato que cubra el mes de transición.');
+ $q=$pdo->prepare("SELECT id FROM cargos WHERE inquilino_id=? AND COALESCE(NULLIF(mes,''),DATE_FORMAT(fecha,'%Y-%m'))>=? LIMIT 1 FOR UPDATE");$q->execute([$tenant,$month]);
+ if($q->fetchColumn())throw new RuntimeException('Ya hay cargos desde ese mes. Selecciona el siguiente mes libre para evitar duplicados.');
+ $pdo->prepare('INSERT INTO contratos_facturacion(inquilino_id,desde_mes,usuario_id) VALUES(?,?,?)')->execute([$tenant,$month,$actor]);
 }

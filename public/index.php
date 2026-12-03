@@ -14,7 +14,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    if($id){
     if(contracts_ready($pdo)){
      $q=$pdo->prepare('SELECT unidad_id FROM inquilinos WHERE id=? FOR UPDATE');$q->execute([$id]);$oldUnit=(int)$q->fetchColumn();
-     if($oldUnit!==$unitId){$q=$pdo->prepare('SELECT COUNT(*) FROM contratos WHERE inquilino_id=?');$q->execute([$id]);if((int)$q->fetchColumn())throw new RuntimeException('El inquilino tiene contratos. No cambies la unidad desde la ficha antigua: conserva el historial hasta activar la facturación por contrato.');}
+     if($oldUnit!==$unitId){$q=$pdo->prepare('SELECT COUNT(*) FROM contratos WHERE inquilino_id=?');$q->execute([$id]);if((int)$q->fetchColumn())throw new RuntimeException('El inquilino tiene contratos. Gestiona las nuevas ocupaciones desde Contratos; no cambies la unidad de la ficha histórica.');}
     }
     $d[]=$id;$pdo->prepare('UPDATE inquilinos SET nombre=?,dni_nie=?,telefono=?,email=?,unidad_id=?,unidad=?,fecha_entrada=?,fecha_salida=?,alquiler_mensual=?,estado=?,notas=? WHERE id=?')->execute($d);}
    else{$pdo->prepare('INSERT INTO inquilinos(nombre,dni_nie,telefono,email,unidad_id,unidad,fecha_entrada,fecha_salida,alquiler_mensual,estado,notas) VALUES(?,?,?,?,?,?,?,?,?,?,?)')->execute($d);$id=(int)$pdo->lastInsertId();if(!empty($_POST['crear_fianza'])&&(float)($_POST['importe_fianza']??0)>0){$amount=(float)$_POST['importe_fianza'];$pdo->prepare("INSERT INTO fianzas(inquilino_id,fecha,pagada,a_devolver,resto,estado,motivo_retencion,importe_danos,detalle_retencion,liquidada) VALUES(?,?,?,0,?,'RETENIDA','Ninguno',0,'',0)")->execute([$id,date('Y-m-d'),$amount,$amount]);}}

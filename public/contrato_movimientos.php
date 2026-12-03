@@ -9,9 +9,15 @@ $tenant=(int)$c['inquilino_id'];
 if($_SERVER['REQUEST_METHOD']==='POST'){
  verify_csrf();try{
   if(!$ready||!$manage)throw new RuntimeException('Función no disponible.');
-  $ids=$_POST['movimientos']??[];if(!is_array($ids))throw new RuntimeException('Selección no válida.');
-  $pdo->beginTransaction();contract_attach($pdo,$id,(string)($_POST['kind']??''),$ids,(int)current_user()['id']);$pdo->commit();
-  $_SESSION['contract_mov_flash']='Movimientos vinculados sin cambiar sus importes.';header('Location: contrato_movimientos.php?id='.$id);exit;
+  $pdo->beginTransaction();
+  if(($_POST['action']??'')==='activate'){
+   if(($_POST['confirmar']??'')!=='1')throw new RuntimeException('Confirma el cambio de sistema de facturación.');
+   contract_billing_activate($pdo,$id,(string)($_POST['desde_mes']??''),(int)current_user()['id']);$message='Facturación contractual programada. Los cargos anteriores no cambian.';
+  }else{
+   $ids=$_POST['movimientos']??[];if(!is_array($ids))throw new RuntimeException('Selección no válida.');
+   contract_attach($pdo,$id,(string)($_POST['kind']??''),$ids,(int)current_user()['id']);$message='Movimientos vinculados sin cambiar sus importes.';
+  }
+  $pdo->commit();$_SESSION['contract_mov_flash']=$message;header('Location: contrato_movimientos.php?id='.$id);exit;
  }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();$error=$e instanceof PDOException?'No se pudo vincular. No se han guardado cambios.':$e->getMessage();}
 }
 if($ready){
@@ -26,6 +32,7 @@ if($ready){
 <div class="page-head"><div><h1>Contrato #<?=$id?> · <?=e($c['inquilino'])?></h1><p class="muted"><?=e($c['ubicacion'].' / '.$c['unidad'].' · '.$c['fecha_inicio'].' — '.($c['fecha_salida']??'Sin salida'))?></p></div><a class="btn outline" href="<?=e(economy_control_url($tenant))?>">Control de cobros</a></div>
 <?php if(!$ready):?><div class="notice error">Importa la migración de conciliación y migrations/20261203_contratos_economia.sql.</div><?php else:?>
 <?php if($error):?><div class="notice error"><?=e($error)?></div><?php endif;?><?php if($ok):?><div class="notice"><?=e($ok)?></div><?php endif;?>
+<section class="panel"><h3>Facturación por contrato</h3><?php $billing=contract_billing_month($pdo,$tenant);if($billing):?><p>Activada desde <?=e($billing)?> para este inquilino. El alquiler usa la renta contractual; los demás cargos usan las plantillas vigentes de la unidad y las personalizadas del inquilino. Los nuevos cargos se vinculan al contrato.</p><?php elseif($manage&&contract_billing_ready($pdo)):?><p>Activa solo cuando hayas revisado todos los contratos de este inquilino. La ficha antigua deja de generar cargos desde el mes seleccionado. No se recuperan meses anteriores a la transición ni se prorratea un cambio dentro del mismo mes. Se ignoran las plantillas de tipo Alquiler; prevalece la renta contractual.</p><form method="post" class="form-grid"><input type="hidden" name="csrf" value="<?=e(csrf_token())?>"><input type="hidden" name="action" value="activate"><div><label>Primer mes de facturación</label><select name="desde_mes"><option value="<?=(new DateTimeImmutable(date('Y-m-01')))->modify('+1 month')->format('Y-m')?>">Mes siguiente (recomendado)</option><option value="<?=date('Y-m')?>">Mes actual (solo si no existen cargos)</option></select></div><div class="full"><label><input type="checkbox" name="confirmar" value="1" required style="width:auto"> He revisado las fechas, renta y plantillas; confirmo la transición sin modificar meses anteriores.</label></div><div class="full"><button class="btn primary">Activar facturación contractual</button></div></form><?php else:?><p>Facturación anterior desde la ficha del inquilino.</p><?php endif;?></section>
 <div class="kpis"><?php foreach(['A cobrar'=>'due','Aplicado'=>'applied','Pendiente'=>'pending','Gastos'=>'expense','Sin clasificar (nº)'=>'review'] as $label=>$key):?><div class="kpi"><span><?=e($label)?></span><strong><?=$key==='review'?$tot[$key]:economy_euro($tot[$key])?></strong></div><?php endforeach;?></div>
 <p class="muted">Solo movimientos vinculados. Hay <?=count($availableCharges)?> cargos y <?=count($availableDeposits)?> fianzas de este inquilino aún sin contrato. Los ingresos se reparten según las aplicaciones, no se duplica una transferencia completa en varios contratos.</p>
 <?php foreach(['cargos'=>['Cargos vinculados',$charges],'fianzas'=>['Fianzas vinculadas',$deposits],'cobros'=>['Cobros aplicados',$payments]] as $kind=>$section):?><section class="panel"><h3><?=e($section[0])?></h3><div class="table-wrap"><table><thead><tr><th>Fecha / periodo</th><th>Concepto</th><th>Importe</th><th>Detalle</th></tr></thead><tbody><?php foreach($section[1] as $r):?><tr><td><?=e($r['periodo']??$r['fecha'])?></td><td><?=e($r['concepto']??('Fianza #'.$r['id']))?></td><td><?=money($r['importe']??$r['pagada'])?></td><td><?php if($kind==='cargos'):?>Aplicado <?=money($r['aplicado'])?> · <?=e($r['naturaleza'])?><?php elseif($kind==='fianzas'):?><?=e($r['estado'])?> · <a href="devoluciones.php?fianza=<?=$r['id']?>">Devoluciones</a><?php else:?><?=e($r['origen'])?><?php endif;?></td></tr><?php endforeach;?><?php if(!$section[1]):?><tr><td colspan="4">Sin movimientos vinculados.</td></tr><?php endif;?></tbody></table></div></section><?php endforeach;?>

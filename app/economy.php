@@ -60,6 +60,10 @@ function economy_apply(PDO $pdo,int $tenant,int $income,array $amounts,int $user
         $id=(int)$id;if($cents<=0)continue;
         if($cents>$available)throw new RuntimeException('Las aplicaciones superan el importe disponible del cobro.');
         $chargeQ->execute([$id,$tenant]);$c=$chargeQ->fetch();
+        if($i['origen']==='COMPENSACION_DEUDA'&&function_exists('contract_economy_ready')&&contract_economy_ready($pdo)){
+            $fContract=contract_movement_id($pdo,'fianzas',(int)$i['fianza_id']);$cContract=contract_movement_id($pdo,'cargos',$id);
+            if($fContract!==$cContract)throw new RuntimeException('Una compensación de fianza solo se aplica a cargos del mismo contrato.');
+        }
         if(!$c||$c['naturaleza']!=='COBRAR')throw new RuntimeException('Solo se pueden conciliar cargos clasificados como deuda del mismo inquilino.');
         $sumC->execute([$id]);$due=economy_cents($c['importe'])-economy_cents($sumC->fetchColumn());
         if($cents>$due)throw new RuntimeException('El importe supera la deuda pendiente del cargo.');
