@@ -76,6 +76,7 @@ function economy_apply(PDO $pdo,int $tenant,int $income,array $amounts,int $user
         $sumC->execute([$id]);$due=economy_cents($c['importe'])-economy_cents($sumC->fetchColumn());
         if($cents>$due)throw new RuntimeException('El importe supera la deuda pendiente del cargo.');
         $insert->execute([$income,$id,economy_decimal($cents),$user]);$available-=$cents;
+        economy_sync_charge_payment($pdo,$id);
     }
 }
 /** Liquidación conciliada: no interpreta el estado manual como un cobro. */
@@ -204,4 +205,57 @@ function economy_suggest_nature(string $type,string $payer): string {
     if($payer==='Inquilino'&&in_array($type,['basura','internet','luz','agua','electricidad'],true))return 'COBRAR';
     if($payer==='Propietario'&&in_array($type,['seguro','seguros','seguro de vivienda','seguro del propietario'],true))return 'GASTO';
     return 'REVISAR';
+}
+
+
+/** Identifica únicamente mensualidades inequívocas escritas en el concepto. */
+function economy_concept_period(string $concept): array {
+    $names=['enero'=>1,'febrero'=>2,'marzo'=>3,'abril'=>4,'mayo'=>5,'junio'=>6,'julio'=>7,'agosto'=>8,'septiembre'=>9,'setiembre'=>9,'octubre'=>10,'noviembre'=>11,'diciembre'=>12];
+    $text=strtolower($concept);$periods=[];$mentioned=[];
+    preg_match_all('/\b('.implode('|',array_keys($names)).')\b(?:\s+(?:de\s+)?(19\d{2}|20\d{2}|2100)\b)?/u',$text,$matches,PREG_SET_ORDER);
+    foreach($matches as $m){$month=$names[$m[1]];$mentioned[$month]=true;if(isset($m[2]))$periods[sprintf('%04d-%02d',(int)$m[2],$month)]=true;}
+    preg_match_all('/(?<![\d-])(19\d{2}|20\d{2}|2100)-(0[1-9]|1[0-2])(?![\d-])/',$text,$matches,PREG_SET_ORDER);
+    foreach($matches as $m){$periods[$m[0]]=true;$mentioned[(int)$m[2]]=true;}
+    $period=count($periods)===1&&count($mentioned)===1?(string)array_key_first($periods):'';
+    return ['period'=>$period,'ambiguous'=>count($periods)>1||count($mentioned)>1,'month'=>count($mentioned)===1?(int)array_key_first($mentioned):0];
+}
+function economy_income_period(array $i): array {
+    $stored=economy_month_param($i['periodo_alquiler']??null,'');
+    $concept=economy_concept_period((string)$i['concepto']);
+    if($concept['ambiguous'])return ['period'=>'','source'=>'Concepto con varias mensualidades','conflict'=>false];
+    if($concept['period']!==''){
+        $conflict=$stored!==''&&$stored!==$concept['period'];
+        return ['period'=>$concept['period'],'source'=>$conflict?'Concepto · mes guardado: '.$stored:'Mensualidad del concepto','conflict'=>$conflict];
+    }
+    if($stored!==''){
+        if($concept['month']&&(int)substr($stored,5,2)!==$concept['month'])return ['period'=>'','source'=>'Mes del concepto sin año; contradice el guardado','conflict'=>true];
+        return ['period'=>$stored,'source'=>'Mensualidad guardada','conflict'=>false];
+    }
+    if($concept['month'])return ['period'=>'','source'=>'El concepto indica un mes sin año','conflict'=>false];
+    return ['period'=>economy_month_param(substr((string)$i['fecha'],0,7),''),'source'=>'Mes de recepción (propuesto)','conflict'=>false];
+}
+/** Si el concepto identifica alquiler o suministros, no los mezcla en propuestas. */
+function economy_payment_types(string $concept): array {
+    $types=[];$concept=strtolower($concept);
+    foreach(['alquiler'=>['alquiler','renta'],'basura'=>['basura'],'internet'=>['internet'],'luz'=>['luz','electricidad'],'agua'=>['agua']] as $type=>$words)
+        if(preg_match('/\b(?:'.implode('|',$words).')\b/u',$concept))$types[]=$type;
+    return $types;
+}
+function economy_payment_type(string $type): string {
+    $type=strtolower(trim($type));return $type==='electricidad'?'luz':$type;
+}
+/** Estado efectivo; la marca histórica por sí sola no prueba un ingreso. */
+function economy_charge_state(array $c): string {
+    if(($c['naturaleza']??'REVISAR')!=='COBRAR')return ($c['estado_pago']??'')==='PAGADO'?'Pagado (manual)':'Pendiente (manual)';
+    $applied=economy_cents($c['aplicado']??'0');$amount=economy_cents($c['importe']);
+    if($applied>=$amount)return 'Pagado';
+    if($applied>0)return 'Parcial';
+    return ($c['estado_pago']??'')==='PAGADO'?'Sin conciliar (marcado pagado)':'Pendiente';
+}
+/** Ejecutar dentro de la transacción que modifica las aplicaciones. */
+function economy_sync_charge_payment(PDO $pdo,int $id): void {
+    $q=$pdo->prepare("SELECT c.importe,k.naturaleza,COALESCE(SUM(a.importe),0) total,MAX(i.fecha) ultima_fecha FROM cargos c LEFT JOIN cargos_clasificacion k ON k.cargo_id=c.id LEFT JOIN ingresos_aplicaciones a ON a.cargo_id=c.id LEFT JOIN ingresos i ON i.id=a.ingreso_id WHERE c.id=? GROUP BY c.id,c.importe,k.naturaleza");$q->execute([$id]);$r=$q->fetch();
+    if(!$r||$r['naturaleza']!=='COBRAR')return;
+    $paid=economy_cents($r['total'])>=economy_cents($r['importe']);
+    $pdo->prepare('UPDATE cargos SET estado_pago=?,fecha_pago=? WHERE id=?')->execute([$paid?'PAGADO':'PENDIENTE',$paid?$r['ultima_fecha']:null,$id]);
 }

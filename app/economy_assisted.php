@@ -31,7 +31,7 @@ function assisted_plan(array $charges,array $incomes,array $templates,array $pro
         if($nature==='REVISAR'||$applied>$amount){$months[$period]['uncertain']=true;continue;}
         if($nature!=='COBRAR')continue;
         $months[$period]['links'][(int)($c['contrato_id']??0)]=true;
-        if($amount>$applied)$months[$period]['charges'][$id]=['left'=>$amount-$applied,'concept'=>$c['concepto']];
+        if($amount>$applied)$months[$period]['charges'][$id]=['left'=>$amount-$applied,'concept'=>$c['concepto'],'type'=>economy_payment_type($c['tipo'])];
     }
     foreach($templateCandidates as $id=>$t)if($t['valid'])$plan['rules'][$id]=['id'=>$id,'nature'=>$t['nature'],'concept'=>$t['concept'],'scope'=>$t['scope']];
     usort($incomes,static fn($a,$b)=>strcmp($a['fecha'],$b['fecha'])?:((int)$a['id']<=>(int)$b['id']));
@@ -39,28 +39,30 @@ function assisted_plan(array $charges,array $incomes,array $templates,array $pro
         if($i['origen']!=='NORMAL')continue;
         $id=(int)$i['id'];$available=economy_cents($i['importe'])-economy_cents($i['aplicado']);
         if($available<=0)continue;
-        $explicit=(string)($i['periodo_alquiler']??'');
-        $period=economy_month_param($explicit!==''?$explicit:substr($i['fecha'],0,7),'');
+        $resolution=economy_income_period($i);$period=$resolution['period'];
+        $types=economy_payment_types($i['concepto']);
         $reason='';
         if(isset($protected[$id]))$reason='Recibo emitido';
         elseif($i['fecha']>$today)$reason='Fecha futura';
-        elseif($period==='')$reason='Periodo no válido';
+        elseif($resolution['conflict']&&economy_cents($i['aplicado'])>0)$reason='El concepto contradice el mes guardado y ya hay aplicaciones; revisar manualmente';
+        elseif($period==='')$reason=$resolution['source'];
         elseif(!isset($months[$period]))$reason='No hay cargos de ese mes';
         elseif($months[$period]['uncertain'])$reason='Hay cargos sin clasificar o inconsistentes en ese mes';
         elseif(count($months[$period]['links'])>1)$reason='Más de un contrato o vinculación ambigua en ese mes';
         if($reason!==''){$plan['skipped'][]=['id'=>$id,'date'=>$i['fecha'],'concept'=>$i['concepto'],'available'=>$available,'reason'=>$reason];continue;}
         $left=$available;$items=[];
         foreach($months[$period]['charges'] as $cid=>&$c){
+            if($types&&!in_array($c['type'],$types,true))continue;
             $part=min($left,$c['left']);if($part<=0)continue;
             $items[$cid]=['amount'=>$part,'concept'=>$c['concept']];$c['left']-=$part;$left-=$part;
             if(!$left)break;
         }unset($c);
-        if($items)$plan['payments'][$id]=['id'=>$id,'date'=>$i['fecha'],'concept'=>$i['concepto'],'period'=>$period,'explicit'=>$explicit!=='','available'=>$available,'applied'=>$available-$left,'left'=>$left,'items'=>$items];
-        else $plan['skipped'][]=['id'=>$id,'date'=>$i['fecha'],'concept'=>$i['concepto'],'available'=>$available,'reason'=>'No hay deuda disponible en ese mes'];
+        if($items)$plan['payments'][$id]=['id'=>$id,'date'=>$i['fecha'],'concept'=>$i['concepto'],'period'=>$period,'source'=>$resolution['source'],'conflict'=>$resolution['conflict'],'previously_applied'=>economy_cents($i['aplicado']),'available'=>$available,'applied'=>$available-$left,'left'=>$left,'items'=>$items];
+        else $plan['skipped'][]=['id'=>$id,'date'=>$i['fecha'],'concept'=>$i['concepto'],'available'=>$available,'reason'=>'No hay deuda del concepto disponible en ese mes'];
     }
     return $plan;
 }
-function assisted_load(PDO $pdo,int $tenant,bool $lock=false): array {
+function assisted_load(PDO $pdo,int $tenant,bool $lock=false,int $onlyIncome=0): array {
     if($lock){
         economy_lock_tenant($pdo,$tenant);
         foreach(['cargos','ingresos'] as $table){$q=$pdo->prepare("SELECT id FROM $table WHERE inquilino_id=? ORDER BY id FOR UPDATE");$q->execute([$tenant]);$q->fetchAll();}
@@ -69,7 +71,7 @@ function assisted_load(PDO $pdo,int $tenant,bool $lock=false): array {
     }
     $linked=contract_economy_ready($pdo);
     $q=$pdo->prepare('SELECT c.*,'.($linked?'COALESCE(cc.contrato_id,0)':'0').' contrato_id FROM ('.economy_charge_sql().') c'.($linked?' LEFT JOIN contrato_cargos cc ON cc.cargo_id=c.id':'').' WHERE c.inquilino_id=? ORDER BY c.periodo,c.id');$q->execute([$tenant]);$charges=$q->fetchAll();
-    $q=$pdo->prepare(economy_income_sql()." WHERE i.inquilino_id=? AND i.origen='NORMAL' ORDER BY i.fecha,i.id");$q->execute([$tenant]);$incomes=$q->fetchAll();
+    $q=$pdo->prepare(economy_income_sql()." WHERE i.inquilino_id=? AND i.origen='NORMAL' ORDER BY i.fecha,i.id");$q->execute([$tenant]);$incomes=$q->fetchAll();if($onlyIncome)$incomes=array_values(array_filter($incomes,static fn($i)=>(int)$i['id']===$onlyIncome));
     $templates=[];
     if(economy_rules_ready($pdo)){
         $q=$pdo->prepare("SELECT r.*,COALESCE(k.naturaleza,'REVISAR') naturaleza FROM cargos_recurrentes r LEFT JOIN recurrentes_clasificacion k ON k.recurrente_id=r.id WHERE r.id IN (SELECT c.recurrente_id FROM cargos c WHERE c.inquilino_id=?) ORDER BY r.id");$q->execute([$tenant]);foreach($q->fetchAll() as $t)$templates[(int)$t['id']]=$t;
@@ -89,5 +91,21 @@ function assisted_confirm(PDO $pdo,int $tenant,array $plan,bool $payments,bool $
         $q=$pdo->prepare('INSERT INTO recurrentes_clasificacion(recurrente_id,naturaleza,usuario_id) VALUES(?,?,?)');
         foreach($plan['rules'] as $r)$q->execute([$r['id'],$r['nature'],$actor]);
     }
-    if($payments)foreach($plan['payments'] as $i){$amounts=[];foreach($i['items'] as $id=>$item)$amounts[$id]=$item['amount'];economy_apply($pdo,$tenant,$i['id'],$amounts,$actor);}
+    if($payments)foreach($plan['payments'] as $i){
+        $amounts=[];foreach($i['items'] as $id=>$item)$amounts[$id]=$item['amount'];
+        economy_apply($pdo,$tenant,$i['id'],$amounts,$actor);
+        // Solo una mensualidad confirmada de un ingreso que no tenía aplicaciones previas.
+        if(!$i['previously_applied'])$pdo->prepare("UPDATE ingresos SET periodo_alquiler=? WHERE id=? AND origen='NORMAL'")->execute([$i['period'],$i['id']]);
+    }
+}
+
+
+/** Registro de ingreso nuevo: una sola transacción, nunca concilia otros ingresos. */
+function assisted_apply_new_income(PDO $pdo,int $tenant,int $income,string $period,int $actor): int {
+    $plan=assisted_load($pdo,$tenant,true,$income);
+    $payment=$plan['payments'][$income]??null;
+    if(!$payment||$payment['period']!==$period||$payment['conflict'])return 0;
+    $plan['classification']=array_filter($plan['classification'],static fn($c)=>$c['period']===$period);
+    assisted_confirm($pdo,$tenant,$plan,true,false,$actor);
+    return $payment['applied'];
 }
