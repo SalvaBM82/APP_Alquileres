@@ -1,10 +1,40 @@
 <?php
 declare(strict_types=1);
 
+/** Configuración de infraestructura: solo archivo local administrado por el servidor, nunca POST. */
+function backup_runtime_config(): array {
+    static $cfg=null;
+    if($cfg===null){
+        $file=__DIR__.'/../config/backup-runtime.local.php';
+        $cfg=is_file($file)?require $file:[];
+        if(!is_array($cfg))throw new RuntimeException('Configuración de infraestructura de copias no válida.');
+        $env=getenv('APP_BACKUP_DIR');if($env!==false&&$env!=='')$cfg['directory']=$env;
+    }
+    return $cfg;
+}
+function backup_require_private_path(string $path): void {
+    $norm=static function(string $p): string {
+        $p=rtrim(str_replace('\\','/',$p),'/');
+        return PHP_OS_FAMILY==='Windows'?strtolower($p):$p;
+    };
+    $roots=[realpath(__DIR__.'/..')];
+    if(!empty($_SERVER['DOCUMENT_ROOT']))$roots[]=realpath($_SERVER['DOCUMENT_ROOT']);
+    // CLI no tiene DocumentRoot; el administrador debe indicar todos los document roots adicionales.
+    foreach((backup_runtime_config()['web_roots']??[]) as $root)$roots[]=realpath($root);
+    foreach($roots as $root){
+        if($root===false||$root==='')continue;
+        if(str_starts_with($norm($path).'/',$norm($root).'/'))throw new RuntimeException('El directorio privado debe estar fuera de las raíces web y del proyecto.');
+    }
+}
 function backup_dir(): string {
-    $dir=__DIR__.'/../backups';
-    if(!is_dir($dir)&&!mkdir($dir,0700,true))throw new RuntimeException('No se pudo crear la carpeta de copias.');
-    return realpath($dir)?:$dir;
+    $cfg=backup_runtime_config();
+    $custom=$cfg['directory']??'';
+    $dir=$custom!==''?$custom:__DIR__.'/../backups';
+    if(!is_dir($dir)&&!mkdir($dir,0700,true)&&!is_dir($dir))throw new RuntimeException('No se pudo crear la carpeta de copias.');
+    $real=realpath($dir);
+    if($real===false||!is_dir($real))throw new RuntimeException('Directorio de copias no válido.');
+    if($custom!=='')backup_require_private_path($real);
+    return $real;
 }
 function backup_local_name(string $name): bool {
     return preg_match('/^(backup|uploaded)_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(?:-\d{8,9})?\.sql$/D',$name)===1;
@@ -84,11 +114,35 @@ function backup_db_target(PDO $pdo): array {
     if(!$r||!$r['db'])throw new RuntimeException('No se pudo identificar la base activa.');
     return $r;
 }
+function backup_find_binary(array $names): ?string {
+    $dirs=explode(PATH_SEPARATOR,(string)getenv('PATH'));
+    if(PHP_OS_FAMILY!=='Windows')$dirs=array_merge(['/usr/bin','/usr/local/bin','/bin'],$dirs);
+    foreach($names as $name){
+        foreach($dirs as $dir){
+            if($dir===''||!preg_match('~^(?:/|[A-Za-z]:[\\\\/])~',$dir))continue;
+            $candidate=rtrim($dir,'/\\').DIRECTORY_SEPARATOR.$name.(PHP_OS_FAMILY==='Windows'?'.exe':'');
+            if(is_file($candidate)&&(PHP_OS_FAMILY==='Windows'||is_executable($candidate)))return realpath($candidate)?:$candidate;
+        }
+    }
+    return null;
+}
 function backup_db_binary(bool $dump,bool $maria): string {
-    $root='C:/wamp64/bin/';
-    $patterns=$maria?($dump?['mariadb/mariadb*/bin/mariadb-dump.exe','mariadb/mariadb*/bin/mysqldump.exe']:['mariadb/mariadb*/bin/mariadb.exe','mariadb/mariadb*/bin/mysql.exe']):($dump?['mysql/mysql*/bin/mysqldump.exe']:['mysql/mysql*/bin/mysql.exe']);
-    foreach($patterns as $pattern){$files=glob($root.$pattern)?:[];rsort($files,SORT_NATURAL);foreach($files as $f)if(is_file($f))return $f;}
-    throw new RuntimeException('No se encuentra el cliente '.($maria?'MariaDB':'MySQL').' correspondiente en C:/wamp64/bin.');
+    $cfg=backup_runtime_config();
+    $key=$maria?($dump?'mariadb_dump':'mariadb_client'):($dump?'mysql_dump':'mysql_client');
+    if(!empty($cfg[$key])){
+        $path=$cfg[$key];if(!is_string($path)||!is_file($path)||(PHP_OS_FAMILY!=='Windows'&&!is_executable($path)))throw new RuntimeException('Revisa el ejecutable de base de datos configurado por el administrador.');
+        return realpath($path)?:$path;
+    }
+    $names=$maria?($dump?['mariadb-dump','mysqldump']:['mariadb','mysql']):($dump?['mysqldump']:['mysql']);
+    if(PHP_OS_FAMILY==='Windows'){
+        // Compatibilidad con instalaciones locales existentes.
+        $root='C:/wamp64/bin/';
+        $patterns=$maria?($dump?['mariadb/mariadb*/bin/mariadb-dump.exe','mariadb/mariadb*/bin/mysqldump.exe']:['mariadb/mariadb*/bin/mariadb.exe','mariadb/mariadb*/bin/mysql.exe']):($dump?['mysql/mysql*/bin/mysqldump.exe']:['mysql/mysql*/bin/mysql.exe']);
+        foreach($patterns as $pattern){$files=glob($root.$pattern)?:[];rsort($files,SORT_NATURAL);foreach($files as $f)if(is_file($f))return $f;}
+    }
+    $binary=backup_find_binary($names);
+    if($binary!==null)return $binary;
+    throw new RuntimeException('No se encuentra el cliente '.($maria?'MariaDB':'MySQL').' correspondiente. Pide al administrador del servidor que instale el cliente o configure su ruta.');
 }
 function backup_db_command(PDO $pdo,bool $dump,?string $input,?string $output): void {
     $cfg=require __DIR__.'/../config/config.php';$target=backup_db_target($pdo);
@@ -122,13 +176,12 @@ function backup_restore(PDO $pdo,string $path): string {
 function backup_cloud_config(): array {
     $file=__DIR__.'/../config/backup-cloud.local.php';
     $c=is_file($file)?require $file:backup_read_json('.cloud-connection.json');
-    if(!$c)throw new RuntimeException('Primero ejecuta el asistente Conectar nube en Windows.');
-    if(!is_array($c)||!is_string($c['rclone']??null)||!is_file($c['rclone'])||!is_string($c['config']??null)||!is_file($c['config']))throw new RuntimeException('Revisa las rutas de rclone.exe y rclone.conf.');
-    $conf=realpath($c['config']);$root=realpath(__DIR__.'/..');
-    $norm=static fn($s)=>strtolower(str_replace('\\','/',$s));
-    // Rechaza la configuración dentro del proyecto o del DocumentRoot conocido.
-    $roots=[$root];if(!empty($_SERVER['DOCUMENT_ROOT'])&&realpath($_SERVER['DOCUMENT_ROOT']))$roots[]=realpath($_SERVER['DOCUMENT_ROOT']);
-    foreach($roots as $r)if(str_starts_with($norm($conf).'/',$norm($r).'/'))throw new RuntimeException('rclone.conf debe estar fuera de la raíz web y del proyecto.');
+    if(!$c)throw new RuntimeException('El almacenamiento remoto todavía no está preparado. Consulta Conectar nube.');
+    if(!is_array($c)||!is_string($c['config']??null)||!is_file($c['config']))throw new RuntimeException('El administrador debe revisar la configuración privada de la nube.');
+    if(empty($c['rclone']))$c['rclone']=backup_find_binary(['rclone']);
+    if(!is_string($c['rclone'])||!is_file($c['rclone'])||(PHP_OS_FAMILY!=='Windows'&&!is_executable($c['rclone'])))throw new RuntimeException('No se encuentra el cliente de almacenamiento remoto.');
+    $conf=realpath($c['config']);if($conf===false)throw new RuntimeException('Configuración remota no válida.');
+    backup_require_private_path($conf);
     if(!preg_match('/^[A-Za-z0-9_-]{1,60}$/D',(string)($c['remote']??''))||!preg_match('~^[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*$~D',(string)($c['folder']??'')))throw new RuntimeException('Nombre de remoto o carpeta no válido.');
     $c['config']=$conf;$c['rclone']=realpath($c['rclone']);return $c;
 }

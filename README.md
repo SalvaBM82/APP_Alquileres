@@ -1,6 +1,6 @@
 # APP Alquileres
 
-Aplicación independiente PHP + MySQL/MariaDB basada en el documento funcional **Manual-Alquiler-Manager.pdf**. Entorno inicial WAMP en Windows.
+Aplicación independiente PHP + MySQL/MariaDB basada en el documento funcional **Manual-Alquiler-Manager.pdf**. WAMP es un entorno de desarrollo opcional; el despliegue objetivo es un servidor web PHP + MySQL/MariaDB.
 
 ## Instalación en WAMP
 1. Copia el repositorio en `C:\\wamp64\\www\\APP-Alquileres`.
@@ -21,7 +21,7 @@ Aplicación independiente PHP + MySQL/MariaDB basada en el documento funcional *
 - **Usuarios y autenticación:** roles ADMIN, GESTOR y LECTURA; contraseñas cifradas, sesiones y protección CSRF.
 - **Configuración:** para administradores; permite editar nombre, título de pestaña, texto descriptivo y color principal. El título y el color se aplican en las páginas de la aplicación. Incluye acceso a Backups y una estructura preparada para ampliar preferencias.
 - **Identidad visual:** logo SVG y favicon propios en `public/assets/`.
-- **Backups:** crear y descargar copias SQL, listar, borrar, subir y restaurar con confirmación explícita. El módulo requiere que WAMP tenga los ejecutables `mysql.exe`/ `mariadb.exe` y `mysqldump.exe`/ `mariadb-dump.exe` en las rutas habituales.
+- **Backups:** crear y descargar copias SQL, listar, borrar, subir y restaurar con confirmación explícita. El módulo utiliza los clientes MySQL/MariaDB del sistema, con detección multiplataforma y rutas configurables.
 - **Interfaz adaptable** a escritorio y móvil, pendiente de pruebas con dispositivos reales.
 
 ## Manual de ayuda
@@ -77,3 +77,11 @@ Pruebas básicas sin base de datos ni nube: ejecuta `php scripts/test_backup.php
 En Configuración → Copias de seguridad → Conectar nube se indica la ruta de `scripts/Conectar-nube.cmd`. Ejecútalo localmente en Windows. Permite elegir Google Drive, OneDrive o Dropbox, instalar rclone con WinGet previa confirmación, autorizar en el navegador, generar un remoto cifrado y guardar la configuración sin editar PHP. Guarda una copia segura de rclone.conf; las claves no son recuperables desde la nube. El asistente no sustituye conexiones manuales existentes. Puede crear una tarea que ejecuta PHP CLI cada hora mientras la sesión de Windows esté iniciada. Para ejecución sin sesión configura la tarea manualmente. Apache debe poder leer y actualizar la configuración privada. Las preferencias avanzadas, importación e historial se mantienen plegados en la interfaz.
 
 La pantalla de backups separa Estado actual, Copias existentes, Ajustes e Historial. Crear y restaurar utilizan ventanas de confirmación; la próxima ejecución es estimada y depende del programador de Windows.
+
+## Despliegue de copias en servidor Linux
+- La aplicación no depende de WAMP. Instala PHP CLI (PDO MySQL y zlib), el cliente de la misma familia MySQL/MariaDB que la base de datos y rclone si utilizas nube. Habilita proc_open para la cuenta de ejecución. Comprueba las versiones de cliente/servidor antes de restaurar.
+- Publica solo `public/` como DocumentRoot (revisa base_url). No uses las credenciales locales de WAMP en producción. Usa HTTPS, usuario de base de datos dedicado y permisos restringidos.
+- Copia `config/backup-runtime.example.php` como `config/backup-runtime.local.php`. Configura un directorio externo, por ejemplo `/var/lib/app-alquileres/backups`, y declara todos los DocumentRoot en `web_roots`. Concede lectura y escritura únicamente a la cuenta que ejecuta PHP web y CLI. También se admite APP_BACKUP_DIR, con el mismo valor en ambos entornos. Si migras una instalación, mueve el contenido anterior de backups (incluidos archivos ocultos) durante una parada y verifica su acceso antes de reanudar las tareas.
+- Configura el remoto rclone crypt bajo la cuenta de servicio mediante `rclone config --config /var/lib/app-alquileres/private/rclone.conf`; autoriza desde un navegador de confianza si el servidor no tiene navegador. Usa `config/backup-cloud.local.php` para apuntar a ese archivo privado. Conserva las claves y usa permisos 0600 para rclone.conf y 0700 para el directorio privado. No se ofrece aún autorización OAuth dentro de la web. El asistente Windows es exclusivo para desarrollo local.
+- Programa `php scripts/backup.php` cada hora bajo la misma cuenta de servicio, no root. Ejemplo de crontab de esa cuenta: `0 * * * * /usr/bin/php /var/www/app-alquileres/scripts/backup.php`. La frecuencia real se elige en Ajustes; verifica el resultado en Estado actual. Ajusta las rutas al servidor. Puede usarse systemd timer en lugar de cron.
+- En hosting compartido verifica que se permita PHP CLI, cron, proc_open y los clientes requeridos. Si el proveedor los bloquea, esta implementación de copias necesitará otro backend. No se instalan servicios ni se modifican permisos del servidor desde la web.
