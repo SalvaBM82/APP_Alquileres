@@ -36,6 +36,33 @@ function gc_connection(PDO $pdo,int $uid): ?array {
 function gc_api(string $token,string $path,string $method='GET',?array $body=null): array {
  return gc_request('https://www.googleapis.com/calendar/v3/'.$path,$method,$body,$token);
 }
+
+function gc_runtime_ready(): bool {
+ $c=gc_config();return strlen((string)($c['encryption_key']??''))>=32&&function_exists('curl_init')&&function_exists('openssl_encrypt')&&function_exists('mb_substr');
+}
+function gc_b64url(string $s): string {return rtrim(strtr(base64_encode($s),'+/','-_'),'=');}
+function gc_service_validate(array $j): array {
+ if(($j['type']??'')!=='service_account'||!is_string($j['client_email']??null)||!preg_match('/^[A-Za-z0-9._-]+@[A-Za-z0-9.-]+\.gserviceaccount\.com$/D',$j['client_email'])||!is_string($j['private_key']??null)||strlen($j['private_key'])>16384)throw new RuntimeException('El JSON debe ser una clave de cuenta de servicio de Google.');
+ $key=openssl_pkey_get_private($j['private_key']);$details=$key?openssl_pkey_get_details($key):false;
+ if(!$details||$details['type']!==OPENSSL_KEYTYPE_RSA||$details['bits']<2048)throw new RuntimeException('La clave privada RSA del JSON no es válida.');
+ return ['type'=>'service_account','client_email'=>$j['client_email'],'private_key'=>$j['private_key']];
+}
+function gc_service_access(array $j): string {
+ $j=gc_service_validate($j);$now=time();$uri='https://oauth2.googleapis.com/token';
+ $header=gc_b64url(json_encode(['alg'=>'RS256','typ'=>'JWT'],JSON_THROW_ON_ERROR));
+ $claims=gc_b64url(json_encode(['iss'=>$j['client_email'],'scope'=>'https://www.googleapis.com/auth/calendar.events','aud'=>$uri,'iat'=>$now,'exp'=>$now+3600],JSON_THROW_ON_ERROR));
+ $unsigned=$header.'.'.$claims;
+ if(!openssl_sign($unsigned,$sig,$j['private_key'],OPENSSL_ALGO_SHA256))throw new RuntimeException('No se pudo firmar la autorización.');
+ $t=gc_request($uri,'POST',['grant_type'=>'urn:ietf:params:oauth:grant-type:jwt-bearer','assertion'=>$unsigned.'.'.gc_b64url($sig)],'',true);
+ if(empty($t['access_token']))throw new RuntimeException('Google no entregó un token de acceso.');
+ return $t['access_token'];
+}
+function gc_is_service(array $c): bool {return str_starts_with((string)$c['refresh_secret'],'service:');}
+function gc_access(array $c): string {
+ if(gc_is_service($c))return gc_service_access(json_decode(gc_secret(substr($c['refresh_secret'],8),true),true,512,JSON_THROW_ON_ERROR));
+ return gc_token(['grant_type'=>'refresh_token','refresh_token'=>gc_secret($c['refresh_secret'],true)])['access_token']??'';
+}
+
 function gc_hash(array $v): string {return hash('sha256',json_encode($v,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR));}
 function gc_local(array $r): array {return [(string)$r['titulo'],(string)$r['fecha'],(string)($r['notas']??''),(int)$r['realizado']];}
 function gc_remote(array $r): array {
@@ -64,9 +91,9 @@ function gc_sync(PDO $pdo,int $uid): void {
  try{
  $c=gc_connection($pdo,$uid);if(!$c||!$c['enabled'])throw new RuntimeException('Conecta Google Calendar primero.');
  if(!management_ready($pdo)||!contracts_ready($pdo)||!contract_economy_ready($pdo)||!economy_ready($pdo))throw new RuntimeException('Faltan migraciones de gestión.');
- $token=gc_token(['grant_type'=>'refresh_token','refresh_token'=>gc_secret($c['refresh_secret'],true)])['access_token']??'';if(!$token)throw new RuntimeException('Vuelve a autorizar Google.');
+ $token=gc_access($c);if(!$token)throw new RuntimeException('Vuelve a autorizar Google.');
  $base='calendars/'.rawurlencode($c['calendar_id']).'/events';$remote=[];$page='';
- do{$params=['maxResults'=>2500,'showDeleted'=>'true'];if($page!=='')$params['pageToken']=$page;$data=gc_api($token,$base.'?'.http_build_query($params));foreach($data['items']??[] as $r)$remote[$r['id']]=$r;$page=$data['nextPageToken']??'';}while($page!=='');
+ do{$params=['maxResults'=>2500,'showDeleted'=>'true'];if($page!=='')$params['pageToken']=$page;$data=gc_api($token,$base.'?'.http_build_query($params));if(!in_array($data['accessRole']??'',['writer','owner'],true))throw new RuntimeException('El calendario no permite modificar todos los eventos.');foreach($data['items']??[] as $r)$remote[$r['id']]=$r;$page=$data['nextPageToken']??'';}while($page!=='');
  $q=$pdo->prepare('SELECT * FROM recordatorios WHERE usuario_id=?');$q->execute([$uid]);$locals=[];foreach($q->fetchAll() as $r)$locals[$r['id']]=$r;
  $q=$pdo->prepare('SELECT * FROM google_calendar_links WHERE usuario_id=?');$q->execute([$uid]);$links=[];foreach($q->fetchAll() as $r)$links[$r['reminder_id']]=$r;
  $seen=[];
@@ -97,7 +124,7 @@ function gc_sync(PDO $pdo,int $uid): void {
  foreach($links as $id=>$link){$rid=$link['event_id'];$seen[$rid]=true;if(!isset($locals[$id])&&gc_live($remote[$rid]??null))gc_remove($token,$base,$rid);}
  // Google events become date-only reminders; recurring series are deliberately excluded.
  foreach($remote as $rid=>$r){
-  if(isset($seen[$rid])||!gc_live($r)||isset($r['recurrence'])||isset($r['recurringEventId'])||isset($r['extendedProperties']['private']['appAlquileres']))continue;
+  if(isset($seen[$rid])||!gc_live($r)||isset($r['recurrence'])||isset($r['recurringEventId'])||!empty($r['attendees'])||!empty($r['locked'])||($r['eventType']??'default')!=='default'||isset($r['extendedProperties']['private']['appAlquileres']))continue;
   $v=gc_remote($r);if(!preg_match('/^\d{4}-\d{2}-\d{2}$/D',$v[1]))continue;$v[0]=mb_substr($v[0],0,160);$v[2]=mb_substr($v[2],0,10000);
   $pdo->beginTransaction();try{$pdo->prepare('INSERT INTO recordatorios(titulo,fecha,notas,usuario_id) VALUES(?,?,?,?)')->execute([$v[0],$v[1],$v[2],$uid]);gc_save_link($pdo,$uid,(int)$pdo->lastInsertId(),$rid,$v,gc_remote($r));$pdo->commit();}catch(Throwable $e){$pdo->rollBack();throw $e;}
  }

@@ -5,12 +5,17 @@ $uid=management_actor();
 try{
  if($_SERVER['REQUEST_METHOD']==='POST'){
   verify_csrf();
+  if(($_POST['action']??'')==='service_connect'){
+   $name=gc_connect_service($pdo,$uid,$_POST,$_FILES['service_json']??[]);
+   management_redirect('calendario.php?tab=google','Calendario «'.$name.'» conectado. Pulsa Sincronizar ahora.');
+  }
   if(($_POST['action']??'')==='prepare'){gc_prepare_schema($pdo);management_redirect('calendario.php?tab=google','Base de datos preparada.');}
   if(($_POST['action']??'')==='configure'){gc_store_config($pdo,$_POST);management_redirect('calendario.php?tab=google','Configuración guardada. Ya puedes conectar tu cuenta si las extensiones PHP están activas.');}
  }
- if(!gc_ready($pdo)||!gc_configured())throw new RuntimeException('Google Calendar todavía no está configurado.');
+ if(!gc_ready($pdo)||!gc_runtime_ready())throw new RuntimeException('Google Calendar todavía no está configurado.');
  $cfg=gc_config();
  if(isset($_GET['code'])||isset($_GET['error'])){
+  if(!gc_configured())throw new RuntimeException('OAuth no está configurado.');
   $state=$_SESSION['gc_state']??null;unset($_SESSION['gc_state']);
   if(!is_array($state)||$state['uid']!==$uid||$state['expires']<time()||!is_string($_GET['state']??null)||!hash_equals($state['state'],$_GET['state']))throw new RuntimeException('Autorización caducada.');
   if(isset($_GET['error'])||!is_string($_GET['code']??null))throw new RuntimeException('Autorización cancelada.');
@@ -27,6 +32,7 @@ try{
  if($_SERVER['REQUEST_METHOD']!=='POST'){header('Location: calendario.php?tab=google');exit;}
  verify_csrf();$action=$_POST['action']??'';
  if($action==='connect'){
+  if(!gc_configured())throw new RuntimeException('OAuth no está configurado.');
   $state=bin2hex(random_bytes(32));$verifier=bin2hex(random_bytes(48));$_SESSION['gc_state']=['uid'=>$uid,'state'=>$state,'verifier'=>$verifier,'expires'=>time()+600];
   $params=['client_id'=>$cfg['client_id'],'redirect_uri'=>$cfg['redirect_uri'],'response_type'=>'code','scope'=>'https://www.googleapis.com/auth/calendar.app.created','access_type'=>'offline','prompt'=>'consent','state'=>$state,'code_challenge'=>rtrim(strtr(base64_encode(hash('sha256',$verifier,true)),'+/','-_'),'='),'code_challenge_method'=>'S256'];
   header('Location: https://accounts.google.com/o/oauth2/v2/auth?'.http_build_query($params));exit;
