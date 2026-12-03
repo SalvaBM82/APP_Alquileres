@@ -36,5 +36,12 @@ Aplicación independiente PHP + MySQL/MariaDB basada en el documento funcional *
 - Cargos recurrentes incluye «Generar cargos pendientes» para ADMIN/GESTOR y «Ver todos los cargos» para abrir la lista sin filtros previos. Las plantillas se crean y editan en una ventana emergente. Las nuevas plantillas tienen duración indefinida por defecto (se guarda fecha_fin=NULL); únicamente los servicios temporales requieren fecha final válida. Las fechas finales existentes se conservan hasta que un gestor o administrador las cambie. El listado diferencia plantillas activas, programadas, finalizadas y desactivadas.
 - La generación de cargos sigue ejecutándose con gestores y administradores. Esta actualización no modifica el esquema ni el criterio de contabilización de los saldos existentes.
 
+## Actualización: conciliación de cobros
+- Haz una copia de seguridad antes de actualizar. En instalaciones existentes importa únicamente `migrations/20261203_conciliacion.sql` en la base activa desde phpMyAdmin; las instalaciones nuevas incluyen las tablas en database.sql.
+- Abre Control de cobros. Clasifica los cargos como deuda del inquilino o gasto del propietario. Los movimientos antiguos no se asignan automáticamente y conservan sus importes y estados manuales.
+- Puedes registrar cobros nuevos, aplicar ingresos existentes a varios cargos, registrar pagos parciales y retirar aplicaciones. Las cantidades sin asignar se muestran por separado. Los movimientos conciliados se protegen frente a cambios desde las páginas anteriores.
+- El resumen antiguo y estadísticas siguen siendo históricos; no deben interpretarse como deuda conciliada. La liquidación anterior de fianzas queda bloqueada para inquilinos con cargos clasificados hasta adaptar ese flujo.
+- La clasificación se realiza por cargo, incluidos los nuevos recurrentes. Las ubicaciones se basan en la ficha actual del inquilino; el historial por contrato es una mejora posterior.
+
 ## Importante
 Esta es la primera implementación amplia del manual, todavía no validada de extremo a extremo en tu instalación. Antes de usar datos reales, prueba los flujos con datos ficticios y guarda copias externas. No expongas la aplicación a Internet sin HTTPS, credenciales de base de datos adecuadas y revisión de seguridad. El botón de ficha genera un PDF descargable directamente desde PHP.

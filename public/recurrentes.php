@@ -2,6 +2,7 @@
 require __DIR__ . '/../app/bootstrap.php';
 require_login();
 require_once __DIR__ . '/../app/recurring_charges.php';
+require_once __DIR__ . '/../app/economy.php';
 $user=current_user();
 if($_SERVER['REQUEST_METHOD']!=='POST')sync_recurring_charges($pdo);
 $error='';$ok=(string)($_SESSION['recurring_flash']??'');unset($_SESSION['recurring_flash']);
@@ -35,7 +36,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     if((int)$historyQ->fetchColumn()===0){$pdo->prepare('INSERT INTO cargos_recurrentes_precios(recurrente_id,fecha_efecto,importe) VALUES(?,?,?)')->execute([$id,substr($old['fecha_inicio'],0,7).'-01',$oldAmount]);}
     if($priceChanged){$latestPriceQ=$pdo->prepare('SELECT MAX(fecha_efecto) FROM cargos_recurrentes_precios WHERE recurrente_id=?');$latestPriceQ->execute([$id]);$latestPrice=$latestPriceQ->fetchColumn();if($latestPrice&&$effectDate<$latestPrice)throw new RuntimeException('El mes de efecto no puede ser anterior al último cambio de precio registrado ('.$latestPrice.').');$pdo->prepare('INSERT INTO cargos_recurrentes_precios(recurrente_id,fecha_efecto,importe) VALUES(?,?,?) ON DUPLICATE KEY UPDATE importe=VALUES(importe)')->execute([$id,$effectDate,$amount]);}
     $pdo->prepare('UPDATE cargos_recurrentes SET unidad_id=?,inquilino_id=?,tipo=?,concepto=?,importe=?,periodicidad=?,fecha_inicio=?,fecha_fin=?,pagado_por=? WHERE id=?')->execute([$unitId?:null,$tenantId?:null,$type,$concept,$amount,$period,$start,$end,$payer,$id]);
-    if($priceChanged){$pdo->prepare("UPDATE cargos SET importe=?,pagado_por=? WHERE recurrente_id=? AND periodo_recurrente>=? AND estado_pago='PENDIENTE'")->execute([$amount,$payer,$id,$priceEffect]);}
+    if($priceChanged){$sql="UPDATE cargos SET importe=?,pagado_por=? WHERE recurrente_id=? AND periodo_recurrente>=? AND estado_pago='PENDIENTE'";if(economy_ready($pdo))$sql.=" AND NOT EXISTS (SELECT 1 FROM ingresos_aplicaciones a WHERE a.cargo_id=cargos.id)";$pdo->prepare($sql)->execute([$amount,$payer,$id,$priceEffect]);}
    }else{
     $pdo->beginTransaction();
     $pdo->prepare('INSERT INTO cargos_recurrentes(unidad_id,inquilino_id,tipo,concepto,importe,periodicidad,fecha_inicio,fecha_fin,pagado_por,activo) VALUES(?,?,?,?,?,?,?,?,?,1)')->execute([$unitId?:null,$tenantId?:null,$type,$concept,$amount,$period,$start,$end,$payer]);$id=(int)$pdo->lastInsertId();$effectDate=substr($start,0,7).'-01';$pdo->prepare('INSERT INTO cargos_recurrentes_precios(recurrente_id,fecha_efecto,importe) VALUES(?,?,?)')->execute([$id,$effectDate,$amount]);
