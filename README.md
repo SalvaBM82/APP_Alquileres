@@ -48,3 +48,9 @@ Esta es la primera implementación amplia del manual, todavía no validada de ex
 
 ## Menú lateral compartido
 Todas las páginas autenticadas renderizan el menú mediante `app/sidebar.php`. Añade o reordena las opciones únicamente en ese archivo; cada vista pasa su sección activa a `render_sidebar()`. Las pantallas de administración mantienen Configuración activa y las fichas de inquilinos mantienen Inquilinos activo. El enlace Configuración solo se muestra al rol ADMIN, sin sustituir las comprobaciones de permisos de cada página. Login, instalación y descargas no necesitan menú lateral.
+
+## Contratos e historial de ocupación (fase 1)
+- Actualiza los archivos y, tras realizar una copia de seguridad, importa `migrations/20261203_contratos.sql` en la base existente. No modifica datos anteriores. En una instalación nueva la tabla se incluye en `database.sql`.
+- Registra contratos desde el menú compartido o la ficha de inquilino. La precarga de la ficha requiere confirmación manual; no crea contratos históricos automáticamente.
+- El registro guarda fechas, renta, vencimiento y fianza acordada. El fin previsto no termina una ocupación. Una salida real es inclusiva y no futura. No se permiten solapamientos para la misma unidad ni el mismo inquilino; no hay borrado de contratos.
+- Esta fase es exclusivamente registral. La generación de cargos, los filtros económicos y la ficha operativa siguen funcionando como antes. La asociación de cargos/cobros/fianzas con contratos y el cambio seguro de unidad quedan pendientes. No uses cambios de unidad en fichas existentes para trasladar datos históricos.
