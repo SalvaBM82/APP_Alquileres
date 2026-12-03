@@ -148,13 +148,14 @@ function economy_period_totals(array $periods,string $from='',string $to=''): ar
     return $out;
 }
 function economy_cash_totals(array $incomes,string $from='',string $to=''): array {
-    $out=['cash'=>0,'compensation'=>0,'damage'=>0,'unassigned'=>0];
+    $out=['cash'=>0,'compensation'=>0,'damage'=>0,'unassigned'=>0,'unassigned_cash_period'=>0];
     foreach($incomes as $i){
         $period=substr($i['fecha'],0,7);$amount=economy_cents($i['importe']);
         if(in_array($i['origen'],['NORMAL','COMPENSACION_DEUDA'],true))$out['unassigned']+=$amount-economy_cents($i['aplicado']);
         if(($from!==''&&$period<$from)||($to!==''&&$period>$to))continue;
         $key=['NORMAL'=>'cash','COMPENSACION_DEUDA'=>'compensation','RETENCION_DANOS'=>'damage'][$i['origen']]??null;
         if($key)$out[$key]+=$amount;
+        if($i['origen']==='NORMAL')$out['unassigned_cash_period']+=$amount-economy_cents($i['aplicado']);
     }
     return $out;
 }
@@ -165,4 +166,16 @@ function economy_control_url(int $tenant=0,int $location=0,string $period='',str
 }
 function economy_month_param($value,string $fallback): string {
     return is_string($value)&&preg_match('/^(19\d{2}|20\d{2}|2100)-(0[1-9]|1[0-2])$/D',$value)?$value:$fallback;
+}
+
+/** Los cobros registrados se muestran por fecha de recepción, sin exigir conciliación. */
+function economy_dashboard_months(array $data,string $period): array {
+    $months=[];
+    for($i=5;$i>=0;$i--){
+        $m=(new DateTimeImmutable($period.'-01'))->modify("-$i months")->format('Y-m');
+        $tot=$data['periods'][$m]??economy_empty_totals();
+        $cash=economy_cash_totals($data['incomes'],$m,$m);
+        $months[$m]=array_merge($tot,['cash'=>$cash['cash'],'unassigned_cash_period'=>$cash['unassigned_cash_period'],'registered'=>$tot['due']+$tot['expense']+$tot['review_amount']]);
+    }
+    return $months;
 }
