@@ -508,3 +508,34 @@ html[data-app-theme="dark"] img.app-logo-dark,html[data-app-theme="dark"] .app-t
 .app-topbar .app-topbar-brand :is(.app-logo-light,.app-logo-dark){background:transparent;border-radius:0}
 .app-logo-preview img{max-width:100%;width:270px;height:58px;object-fit:contain;object-position:left center}
 @media print{html[data-app-theme="dark"] img.app-logo-dark{display:none!important}html[data-app-theme="dark"] img.app-logo-light{display:block!important}}
+
+
+/* Perfil personal y componentes recurrentes: superficies y colores del tema. */
+.app-topbar .app-profile{display:flex;align-items:center;gap:7px;border:1px solid transparent;border-left-color:var(--line);border-radius:8px;padding:4px 7px;min-height:42px}
+.app-topbar .app-profile:hover,.app-topbar .app-profile[aria-current="page"]{background:var(--accent-soft);border-color:var(--line)}
+.app-topbar .app-profile .app-topbar-user{max-width:112px}
+.app-topbar .app-topbar-field label,.app-topbar .app-topbar-filter-caption{color:var(--muted)}
+.app-profile-summary{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.app-profile-summary .app-avatar{width:64px;height:64px;flex-basis:64px}
+.app-profile-summary .app-avatar .app-icon{width:32px;height:32px}
+.app-profile-summary h2{margin:0 0 4px}
+.app-profile-summary p{margin:3px 0}
+.profile-role{font-size:12px;color:var(--muted)}
+.profile-form{max-width:780px}
+.profile-form input{width:100%}
+.profile-form .actions{margin-top:8px}
+.profile-security{max-width:640px}
+.profile-security label{display:block;margin-bottom:5px;font-weight:600}
+.profile-security .profile-field{margin:0 0 15px}
+.profile-security input{width:100%}
+.recurring-help{background:var(--surface-soft);color:var(--ink);border:1px solid var(--line);padding:14px 17px;border-radius:10px;margin-bottom:14px}
+.recurring-help summary{cursor:pointer;color:var(--accent);font-weight:650}
+.recurring-help ul{margin:12px 0 0;padding-left:22px;line-height:1.6;color:var(--ink)}
+.recurring-help li+li{margin-top:5px}
+.recurring-status{display:inline-block;font-size:12px;font-weight:650;line-height:1.4;padding:4px 8px;border-radius:6px;border:1px solid var(--line);white-space:nowrap}
+.recurring-status.status-on{background:var(--surface-soft);color:var(--green)}
+.recurring-status.status-off{background:var(--surface-soft);color:var(--muted)}
+.recurring-status.status-ended{background:var(--surface-soft);color:var(--warning)}
+.recurring-status.status-scheduled{background:var(--accent-soft);color:var(--accent)}
+@media(max-width:650px){.app-topbar .app-profile{padding:0;border:0;min-height:34px}.app-topbar .app-profile .app-topbar-user{display:none}.app-topbar .app-profile .app-avatar{width:32px;height:32px;flex-basis:32px}.app-topbar-account{gap:4px}.app-topbar .app-topbar-brand{width:min(150px,100%)}.app-topbar .app-topbar-brand img{max-width:100%!important}}
+@media(max-width:420px){.app-topbar .app-theme-select{width:72px}.app-topbar .app-topbar-brand{width:min(115px,100%)}.app-topbar .app-topbar-brand img{width:115px!important}}

@@ -15,7 +15,8 @@ function verify_csrf(): void {
     }
 }
 function current_user(): ?array { return $_SESSION['user'] ?? null; }
-function require_login(): void {
+/** Autenticación de cuenta, sin conceder permiso para modificar módulos. */
+function require_authenticated(): void {
     global $pdo;
     $user = current_user();
     if (!$user) { header('Location: login.php'); exit; }
@@ -30,7 +31,10 @@ function require_login(): void {
     $_SESSION['user'] = $fresh;
     // Identifica al actor de los triggers de auditoría en esta conexión SQL.
     $pdo->exec('SET @app_actor = '.(int)$fresh['id']);
-    if ($_SERVER['REQUEST_METHOD'] === 'POST' && !in_array($fresh['rol'], ['ADMIN','GESTOR'], true)) {
+}
+function require_login(): void {
+    require_authenticated();
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && !in_array(current_user()['rol'], ['ADMIN','GESTOR'], true)) {
         http_response_code(403);
         exit('Tu cuenta solo tiene permisos de lectura.');
     }

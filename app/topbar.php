@@ -53,10 +53,10 @@ function render_topbar(string $page='dashboard'): void {
             <div class="app-topbar-account">
                 <a class="app-icon-button" href="calendario.php?tab=avisos" title="Calendario y avisos" aria-label="Calendario y avisos"><?=app_icon('bell')?></a>
                 <select id="app-theme" class="app-theme-select" aria-label="Apariencia" title="Apariencia de la aplicación"><option value="light">Claro</option><option value="dark">Oscuro</option><option value="auto">Automático</option></select>
-                <div class="app-profile" title="<?=e(($user['nombre']??'').' · '.($user['rol']??''))?>">
+                <a class="app-profile" href="perfil.php" title="Mi perfil · <?=e($user['nombre']??'')?>" aria-label="Mi perfil" <?=basename((string)($_SERVER['SCRIPT_NAME']??''))==='perfil.php'?'aria-current="page"':''?>>
                     <span class="app-avatar"><?=app_icon('propietarios')?></span>
-                    <span class="app-topbar-user"><strong><?=e($user['nombre']??'')?></strong><small><?=e($user['rol']??'')?></small></span>
-                </div>
+                    <span class="app-topbar-user"><strong><?=e($user['nombre']??'')?></strong><small><?=e($user['rol']??'')?> · Mi perfil</small></span>
+                </a>
                 <a class="btn outline app-topbar-logout" href="logout.php" title="Cerrar sesión" aria-label="Cerrar sesión"><?=app_icon('logout')?><span>Cerrar sesión</span></a>
             </div>
         </div>
