@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/icons.php';
 /** Cabecera única. Los filtros superiores pertenecen al resumen/listados
  * generales; los módulos conservan sus propios filtros.
  */
@@ -15,6 +16,14 @@ function render_topbar(string $page='dashboard'): void {
     $isIndex=basename((string)($_SERVER['SCRIPT_NAME']??''))==='index.php';
     $period=$isIndex&&$page==='dashboard'&&isset($_GET['mes'])&&is_string($_GET['mes'])&&preg_match('/^(19\d{2}|20\d{2}|2100)-(0[1-9]|1[0-2])$/D',$_GET['mes'])?$_GET['mes']:'';
     ?>
+    <script>
+    (()=>{let preference='light';try{const v=localStorage.getItem('alquileres.theme');if(['light','dark','auto'].includes(v))preference=v;}catch(e){}
+    const system=window.matchMedia('(prefers-color-scheme: dark)');
+    const apply=()=>{document.documentElement.dataset.appTheme=preference==='auto'?(system.matches?'dark':'light'):preference;};
+    apply();if(system.addEventListener)system.addEventListener('change',apply);
+    document.addEventListener('DOMContentLoaded',()=>{const select=document.getElementById('app-theme');if(!select)return;select.value=preference;select.addEventListener('change',()=>{preference=select.value;try{localStorage.setItem('alquileres.theme',preference);}catch(e){}apply();});});
+    })();
+    </script>
     <header class="topbar app-topbar">
         <a class="brand app-topbar-brand" href="index.php?page=dashboard" aria-label="Resumen general">
             <img src="<?=e(app_setting('logo_url','assets/logo.svg'))?>" alt="<?=e(app_setting('nombre_app','APP Alquileres'))?>" width="230" height="52">
@@ -40,8 +49,15 @@ function render_topbar(string $page='dashboard'): void {
                 </div>
                 <noscript><button class="btn outline">Filtrar</button></noscript>
             </form>
-            <span class="app-topbar-user" title="<?=e(($user['nombre']??'').' · '.($user['rol']??''))?>"><?=e($user['nombre']??'')?> · <?=e($user['rol']??'')?></span>
-            <a class="btn outline app-topbar-logout" href="logout.php">Cerrar sesión</a>
+            <div class="app-topbar-account">
+                <a class="app-icon-button" href="calendario.php?tab=avisos" title="Calendario y avisos" aria-label="Calendario y avisos"><?=app_icon('bell')?></a>
+                <select id="app-theme" class="app-theme-select" aria-label="Apariencia" title="Apariencia de la aplicación"><option value="light">Claro</option><option value="dark">Oscuro</option><option value="auto">Automático</option></select>
+                <div class="app-profile" title="<?=e(($user['nombre']??'').' · '.($user['rol']??''))?>">
+                    <span class="app-avatar"><?=app_icon('propietarios')?></span>
+                    <span class="app-topbar-user"><strong><?=e($user['nombre']??'')?></strong><small><?=e($user['rol']??'')?></small></span>
+                </div>
+                <a class="btn outline app-topbar-logout" href="logout.php" title="Cerrar sesión" aria-label="Cerrar sesión"><?=app_icon('logout')?><span>Cerrar sesión</span></a>
+            </div>
         </div>
     </header>
     <script>

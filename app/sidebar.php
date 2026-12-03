@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/icons.php';
 
 /**
  * Menú compartido por todas las vistas autenticadas.
@@ -44,12 +45,13 @@ function render_sidebar(string $active): void {
         [$key,$href,$icon,$label] = $item;
         $class = 'nav-item'.($key === $active ? ' active' : '').($key === 'ayuda' ? ' nav-help' : '');
         ?>
-        <a class="<?=e($class)?>" href="<?=e($href)?>" <?=$key === $active ? 'aria-current="page"' : ''?>><span class="nav-icon" aria-hidden="true"><?=e($icon)?></span><span><?=e($label)?></span></a>
+        <a class="<?=e($class)?>" href="<?=e($href)?>" title="<?=e($label)?>" <?=$key === $active ? 'aria-current="page"' : ''?>><span class="nav-icon"><?=app_icon($key)?></span><span class="nav-label"><?=e($label)?></span></a>
         <?php
     };
     ?>
     <nav class="sidebar" aria-label="Menú principal">
         <button class="mobile-menu-toggle" type="button" aria-expanded="false" aria-controls="mobile-nav-links"><span class="toggle-label">Menú principal</span><span class="toggle-icon" aria-hidden="true">☰</span></button>
+        <button class="desktop-menu-toggle" type="button" aria-controls="mobile-nav-links" aria-expanded="true" title="Plegar menú"><?=app_icon('collapse')?><span>Plegar menú</span></button>
         <div class="mobile-nav-links" id="mobile-nav-links">
             <div class="nav-heading">MENÚ PRINCIPAL</div>
             <?php foreach ($groups as $heading=>$items): ?>
@@ -72,6 +74,18 @@ function render_sidebar(string $active): void {
             button.querySelector('.toggle-icon').textContent = open ? '✕' : '☰';
         };
         button.addEventListener('click',()=>setOpen(!nav.classList.contains('mobile-menu-open')));
+        const desktop=nav.querySelector('.desktop-menu-toggle');
+        const setCollapsed=collapsed=>{
+            document.documentElement.classList.toggle('app-nav-collapsed',collapsed);
+            desktop.setAttribute('aria-expanded',String(!collapsed));
+            desktop.title=collapsed?'Expandir menú':'Plegar menú';
+            desktop.setAttribute('aria-label',desktop.title);
+            desktop.querySelector('span').textContent=desktop.title;
+            try{localStorage.setItem('alquileres.nav',collapsed?'compact':'full');}catch(e){}
+        };
+        let collapsed=false;try{collapsed=localStorage.getItem('alquileres.nav')==='compact';}catch(e){}
+        setCollapsed(collapsed);
+        desktop.addEventListener('click',()=>setCollapsed(!document.documentElement.classList.contains('app-nav-collapsed')));
         links.addEventListener('click',event=>{if(event.target.closest('a') && window.matchMedia('(max-width:650px)').matches)setOpen(false);});
         nav.addEventListener('keydown',event=>{if(event.key==='Escape' && nav.classList.contains('mobile-menu-open')){setOpen(false);button.focus();}});
     })();

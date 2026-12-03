@@ -121,3 +121,6 @@ Todas las páginas autenticadas utilizan `app/topbar.php` y el estilo común de 
 
 ### Navegación por pestañas
 `app/tabs.php` centraliza las nuevas pestañas de Configuración (identidad, categorías, usuarios, copias, auditoría), Estadísticas (resumen, mensual, ubicaciones, unidades, contratos, inquilinos y vista histórica), Propietarios (fichas y asignaciones) y Calendario (calendario, avisos, agenda, recordatorios). Se mantienen las rutas y permisos originales; los filtros estadísticos se conservan al cambiar de pestaña y Exportar Excel sigue exportando el conjunto filtrado. No requiere migración SQL.
+
+### Interfaz visual
+La cabecera y el menú utilizan iconos SVG locales (`app/icons.php`), estilos compartidos, navegación plegable en escritorio y acceso a avisos. La apariencia clara/oscura/automática y el plegado se guardan en localStorage del navegador; no se modifican datos ni configuración de identidad. Las pestañas principales, de copias, de cobros y de ficha utilizan el mismo estilo. El dashboard conserva todas las categorías e importes en un gráfico compacto. No hay CDN, dependencias externas ni migraciones SQL.
