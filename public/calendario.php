@@ -30,7 +30,7 @@ if($ready&&$scheduleReady&&$_SERVER['REQUEST_METHOD']==='POST'&&($_POST['action'
   $pdo->prepare('DELETE FROM recordatorios WHERE id=?')->execute([$id]);
  }
  else throw new RuntimeException('Acción no válida.');
- management_audit($pdo,'recordatorios',$id,$action,$old,$action==='delete'?null:management_row($pdo,'recordatorios',$id));$pdo->commit();$_SESSION['gc_sync_pending']=true;management_redirect($returnUrl,$action==='delete'?'Recordatorio eliminado.':'Recordatorio actualizado.');
+ management_audit($pdo,'recordatorios',$id,$action,$old,$action==='delete'?null:management_row($pdo,'recordatorios',$id));$pdo->commit();$_SESSION['gc_sync_pending']=true;management_redirect($returnUrl,$action==='delete'?'Evento eliminado.':'Evento actualizado.');
  }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();$error=$e instanceof PDOException?'No se pudo guardar.':$e->getMessage();}
 }
 if(!$ready){if(isset($_GET['gc_revision'])){http_response_code(503);exit;}management_head('Calendario y avisos','calendario','Vencimientos, contratos, mantenimiento y recordatorios.');management_message($error);if(!$ready){management_migration_notice();management_end();exit;}}
@@ -94,7 +94,7 @@ button.mobile-agenda-entry{width:100%;text-align:left;color:inherit;font:inherit
 for($i=1;$i<(int)$first->format('N');$i++):?><div></div><?php endfor;
 for($day=1;$day<=(int)$first->format('t');$day++):$date=$month.'-'.str_pad((string)$day,2,'0',STR_PAD_LEFT);?>
 <div class="calendar-cell <?=$date===$today?'today':''?>" <?php if($manage&&$scheduleReady):?>data-calendar-date="<?=e($date)?>"<?php endif;?>>
- <?php if($manage&&$scheduleReady):?><button type="button" class="calendar-day-button" data-calendar-new="<?=e($date)?>" aria-label="<?=e('Añadir recordatorio el '.$date)?>" title="Añadir recordatorio"><?=$day?></button><?php else:?><strong><?=$day?></strong><?php endif;?>
+ <?php if($manage&&$scheduleReady):?><button type="button" class="calendar-day-button" data-calendar-new="<?=e($date)?>" aria-label="<?=e('Añadir evento el '.$date)?>" title="Añadir evento"><?=$day?></button><?php else:?><strong><?=$day?></strong><?php endif;?>
  <?php foreach($byDay[$day]??[] as $r):$label=(!empty($r['clock'])?$r['clock'].' ':'').$r['label'];?>
  <?php if($manage&&$scheduleReady&&!empty($r['reminder_id'])):?>
  <button type="button" class="calendar-entry <?=$r['late']?'late':''?>" data-mgmt-open="reminder-<?=(int)$r['reminder_id']?>" title="<?=e($r['detail'])?>" aria-label="<?=e('Editar '.$label)?>"><?=e($label)?></button>
@@ -109,11 +109,29 @@ for($day=1;$day<=(int)$first->format('t');$day++):$date=$month.'-'.str_pad((stri
 <?php elseif($tab==='agenda'):require __DIR__.'/../app/calendar_agenda_view.php';?>
 <?php elseif($tab==='google'):require __DIR__.'/../app/google_calendar_view.php';?>
 <?php endif;?>
-<?php if($manage&&$scheduleReady):foreach(array_merge([['id'=>0,'fecha'=>$month===date('Y-m')?$today:$from]],$reminders) as $r):
+<?php if($manage&&$scheduleReady):?>
+<style>
+dialog.calendar-editor h2{margin:0 0 18px;font-size:20px}
+dialog.calendar-editor .calendar-editor-fields{gap:14px}
+dialog.calendar-editor .calendar-editor-fields textarea{min-height:76px}
+dialog.calendar-editor .calendar-editor-fields [data-time-field][hidden]{display:none!important}
+dialog.calendar-editor .calendar-editor-zone{margin:0;color:var(--muted);font-size:12px;line-height:1.4}
+dialog.calendar-editor .calendar-editor-footer{display:flex;flex-direction:column;gap:12px;margin:18px 0 0;padding-top:16px;border-top:1px solid var(--line)}
+dialog.calendar-editor .calendar-editor-primary,dialog.calendar-editor .calendar-editor-secondary{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+dialog.calendar-editor .calendar-editor-primary{justify-content:flex-end}
+dialog.calendar-editor .calendar-editor-secondary{justify-content:space-between;padding-top:12px;border-top:1px solid var(--line)}
+dialog.calendar-editor .calendar-editor-secondary form{margin:0;padding:0}
+dialog.calendar-editor .calendar-editor-secondary .btn{min-height:38px}
+dialog.calendar-editor .calendar-editor-complete{color:var(--green);border-color:var(--line)}
+dialog.calendar-editor .calendar-editor-complete:hover{border-color:var(--green);background:var(--surface-soft)}
+dialog.calendar-editor .calendar-editor-footer .btn{white-space:normal}
+@media(max-width:650px){dialog.calendar-editor{padding:18px}dialog.calendar-editor .calendar-editor-primary,dialog.calendar-editor .calendar-editor-secondary{display:grid;grid-template-columns:1fr;gap:8px}dialog.calendar-editor .calendar-editor-footer .btn{width:100%;min-height:44px}}
+</style>
+<?php foreach(array_merge([['id'=>0,'fecha'=>$month===date('Y-m')?$today:$from]],$reminders) as $r):
  $allDay=empty($r['inicio_utc']);$startLocal=$allDay?null:calendar_local_instant($r['inicio_utc']);$endLocal=$allDay?null:calendar_local_instant($r['fin_utc']);
 ?>
-<dialog class="mgmt" id="reminder-<?=$r['id']?>"><h2><?=$r['id']?'Editar evento':'Nuevo evento'?></h2>
-<form method="post" class="form-grid" data-calendar-schedule>
+<dialog class="mgmt calendar-editor" id="reminder-<?=$r['id']?>"><h2><?=$r['id']?'Editar evento':'Nuevo evento'?></h2>
+<form method="post" id="calendar-edit-<?=(int)$r['id']?>" class="form-grid calendar-editor-fields" data-calendar-schedule>
 <?php management_csrf();?><input type="hidden" name="action" value="save"><input type="hidden" name="id" value="<?=$r['id']?>">
 <div class="full"><label>Título</label><input name="titulo" maxlength="160" required value="<?=e($r['titulo']??'')?>"></div>
 <div class="full"><label class="mgmt-check-label"><input class="mgmt-check" type="checkbox" name="todo_dia" value="1" <?=$allDay?'checked':''?>><span>Todo el día</span></label></div>
@@ -123,8 +141,21 @@ for($day=1;$day<=(int)$first->format('t');$day++):$date=$month.'-'.str_pad((stri
 <div data-time-field <?=$allDay?'hidden':''?>><label>Hora de finalización</label><input type="time" step="1" name="hora_fin" value="<?=e($endLocal?$endLocal->format('H:i:s'):'10:00')?>" <?=$allDay?'disabled':'required'?>></div>
 <div class="full"><label>Ubicación (opcional)</label><input name="ubicacion_evento" maxlength="500" value="<?=e($r['ubicacion_evento']??'')?>"></div>
 <div class="full"><label>Notas</label><textarea name="notas"><?=e($r['notas']??'')?></textarea></div>
-<div class="full"><small class="muted">Zona horaria: <?=e(date_default_timezone_get())?></small></div>
-<div class="full actions"><button class="btn primary">Guardar</button><button type="button" class="btn outline" data-mgmt-close>Cancelar</button></div></form><?php if($r['id']):?><form method="post" class="actions"><?php management_csrf();?><input type="hidden" name="id" value="<?=(int)$r['id']?>"><button class="btn outline" name="action" value="toggle"><?=$r['realizado']?'Reabrir evento':'Marcar realizado'?></button></form><form method="post" class="actions" onsubmit="return confirm('¿Eliminar este recordatorio? Si está vinculado, también se eliminará de Google Calendar.')"><?php management_csrf();?><input type="hidden" name="id" value="<?=(int)$r['id']?>"><button class="btn outline" name="action" value="delete">Eliminar recordatorio</button></form><?php endif;?></dialog>
+<div class="full"><p class="calendar-editor-zone">Zona horaria: <?=e(date_default_timezone_get())?></p></div>
+</form>
+<div class="calendar-editor-footer">
+ <div class="calendar-editor-primary">
+  <button type="submit" form="calendar-edit-<?=(int)$r['id']?>" class="btn primary">Guardar</button>
+  <button type="button" class="btn outline" data-mgmt-close>Cancelar</button>
+ </div>
+ <?php if($r['id']):?>
+ <div class="calendar-editor-secondary">
+  <form method="post"><?php management_csrf();?><input type="hidden" name="id" value="<?=(int)$r['id']?>"><button type="submit" class="btn outline <?=$r['realizado']?'':'calendar-editor-complete'?>" name="action" value="toggle"><?=$r['realizado']?'Reabrir evento':'Marcar realizado'?></button></form>
+  <form method="post" onsubmit="return confirm('¿Eliminar este evento? Si está vinculado, también se eliminará de Google Calendar.')"><?php management_csrf();?><input type="hidden" name="id" value="<?=(int)$r['id']?>"><button type="submit" class="btn danger" name="action" value="delete">Eliminar evento</button></form>
+ </div>
+ <?php endif;?>
+</div>
+</dialog>
 <?php endforeach;?>
 <script>
 document.querySelectorAll('[data-calendar-schedule]').forEach(form=>{
