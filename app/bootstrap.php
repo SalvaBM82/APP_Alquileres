@@ -38,4 +38,5 @@ function url(string $page='dashboard', array $params=[]): string {
     return $cfg['base_url'] . '/index.php?' . http_build_query(array_merge(['page'=>$page],$params));
 }
 require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/contact.php';
 function flash(string $msg): void { $_SESSION['flash'] = $msg; }

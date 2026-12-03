@@ -35,7 +35,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
             $name=trim($field('nombre'));$email=trim($field('email'));$phone=trim($field('telefono'));
             if($name===''||$length($name)>120||preg_match('/[\x00-\x1f\x7f]/u',$name))throw new RuntimeException('Indica un nombre válido de hasta 120 caracteres.');
             if(strlen($email)>190||!filter_var($email,FILTER_VALIDATE_EMAIL))throw new RuntimeException('Introduce un correo electrónico válido.');
-            if($phoneReady&&$phone!==''&&(strlen($phone)>40||!preg_match('/^[0-9+(). \-]+$/D',$phone)||!preg_match('/\d/',$phone)))throw new RuntimeException('Introduce un teléfono válido de hasta 40 caracteres.');
+            if($phoneReady)$phone=contact_phone_save($phone,$old['telefono']);
             if($email!==$old['email']&&!password_verify($field('password_actual'),$old['password_hash']))throw new RuntimeException('Para cambiar el correo debes introducir tu contraseña actual.');
             $q=$pdo->prepare('SELECT id FROM usuarios WHERE email=? AND id<>?');$q->execute([$email,$id]);
             if($q->fetchColumn())throw new RuntimeException('Ese correo ya está registrado en otra cuenta.');
@@ -86,7 +86,7 @@ management_head('Mi perfil','perfil','Administra tus datos personales y la segur
         <?php photo_fields($pdo,'usuarios',$id,$profile['nombre']);?>
         <div><label for="profile-name">Nombre</label><input id="profile-name" name="nombre" autocomplete="name" maxlength="120" required value="<?=e($profile['nombre'])?>"></div>
         <div><label for="profile-email">Correo electrónico</label><input id="profile-email" name="email" type="email" autocomplete="email" maxlength="190" required value="<?=e($profile['email'])?>"></div>
-        <div><label for="profile-phone">Teléfono (opcional)</label><input id="profile-phone" name="telefono" type="tel" autocomplete="tel" maxlength="40" value="<?=e($profile['telefono'])?>" <?=$phoneReady?'':'disabled'?>></div>
+        <div><label for="profile-phone">Teléfono (opcional)</label><input id="profile-phone" name="telefono" type="tel" autocomplete="tel" maxlength="40" placeholder="600 123 456" value="<?=e(contact_phone_display($profile['telefono']))?>" <?=$phoneReady?'':'disabled'?>></div>
         <div><label for="profile-current">Contraseña actual</label><input id="profile-current" type="password" name="password_actual" autocomplete="current-password"><small>Solo necesaria si cambias el correo electrónico.</small></div>
         <div class="full actions"><button class="btn primary">Guardar datos</button><a class="btn outline" href="perfil.php?tab=datos">Cancelar</a></div>
     </form>

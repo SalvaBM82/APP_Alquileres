@@ -670,3 +670,9 @@ html[data-app-theme="dark"] img.app-logo-dark,html[data-app-theme="dark"] .app-t
 .photo-editor-fields small{display:block;line-height:1.5}
 .photo-editor-fields label:has(input[type=checkbox]){display:flex;align-items:center;gap:8px;margin-top:8px}
 @media(max-width:650px){.photo-editor{align-items:flex-start;flex-wrap:wrap}.photo-editor-fields{flex-basis:100%}.person-avatar.avatar-large{width:64px;height:64px;flex-basis:64px}.app-topbar .person-avatar.avatar-header{flex-basis:28px;font-size:11px}}
+
+
+/* Contacto coherente: una línea por dato, sin espacios vacíos si falta uno. */
+.contact-details{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0}
+.contact-details .contact-phone{font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--ink)}
+.contact-details .contact-email{overflow-wrap:anywhere;color:var(--muted)}
