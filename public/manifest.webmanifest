@@ -1,0 +1,26 @@
+{
+  "id": "./",
+  "name": "APP Alquileres · Gestión de propiedades",
+  "short_name": "APP Alquileres",
+  "description": "Gestión de alquileres, inmuebles y cobros.",
+  "lang": "es",
+  "start_url": "./index.php?page=dashboard",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#111827",
+  "theme_color": "#1b2638",
+  "icons": [
+    {
+      "src": "assets/pwa-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "assets/pwa-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

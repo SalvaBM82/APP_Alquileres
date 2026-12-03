@@ -75,7 +75,7 @@ $units=$pdo->query("SELECT u.*,l.nombre ubicacion_nombre,(SELECT COUNT(*) FROM i
 .modal-inner{padding:22px;max-height:88vh;overflow:auto;background:#fff;color:var(--ink)}.modal-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}.modal-head h2{margin:0;font-size:1.25rem}.modal-head button{font-size:1.5rem;line-height:1;border:0;background:transparent;cursor:pointer}.modal-inner .form-grid{margin:0}.modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
 .empty-state{background:#fff;border:1px dashed #cbd5e1;border-radius:12px;padding:28px;text-align:center}
 @media(max-width:700px){.summary-row{gap:7px}.summary-box{padding:11px}.summary-box strong{font-size:19px}.filter-bar{grid-template-columns:1fr}.property-card{padding:14px}.property-top{flex-direction:column}.property-labels{justify-content:flex-start}.property-stats{gap:12px}.unit-row{align-items:flex-start;flex-direction:column}.unit-actions{width:100%}.unit-actions .btn{flex:1}.modal-inner{padding:16px}}
-</style></head>
+</style><?php require __DIR__.'/../app/pwa_head.php';?></head>
 <body>
 <?php require_once __DIR__.'/../app/topbar.php'; render_topbar(); ?>
 <div class="layout"><?php require_once __DIR__.'/../app/sidebar.php'; render_sidebar('ubicaciones'); ?><main class="content locations-page">

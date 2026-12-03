@@ -20,7 +20,7 @@ $filterUrl=static function(array $changes=[])use($tenant,$location,$unit,$contra
 $months=[];$m=new DateTimeImmutable($from.'-01');$end=new DateTimeImmutable($to.'-01');
 while($m<=$end){$key=$m->format('Y-m');$months[$key]=$data['periods'][$key]??economy_empty_totals();$m=$m->modify('+1 month');}
 ?>
-<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Estadísticas conciliadas</title><link rel="stylesheet" href="assets/app.css?v=<?=filemtime(__DIR__ . '/../public/assets/app.css')?>"><style>:root{--blue:<?=e(app_setting('color_principal','#2859a6'))?>}</style></head><body>
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Estadísticas conciliadas</title><link rel="stylesheet" href="assets/app.css?v=<?=filemtime(__DIR__ . '/../public/assets/app.css')?>"><style>:root{--blue:<?=e(app_setting('color_principal','#2859a6'))?>}</style><?php require __DIR__.'/pwa_head.php';?></head><body>
 <?php require_once __DIR__.'/topbar.php'; render_topbar(); ?>
 <div class="layout"><?php require_once __DIR__.'/sidebar.php'; render_sidebar('estadisticas'); ?><main class="content">
 <div class="page-head"><div><h1>Estadísticas conciliadas</h1><p class="muted">Los mismos criterios de deuda que el resumen general y el control de cobros.</p></div><div class="actions"><a class="btn primary" href="<?=e(str_replace('estadisticas.php?','exportar_estadisticas.php?',$filterUrl()))?>">Exportar Excel</a><a class="btn outline" href="estadisticas.php?vista=historica">Ver estadísticas históricas</a></div></div>
