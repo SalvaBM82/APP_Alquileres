@@ -6,12 +6,13 @@ $uid=management_actor();
 if($_SERVER['REQUEST_METHOD']==='POST'&&($_POST['action']??'')==='auto_sync'){
  verify_csrf();header('Content-Type: application/json; charset=utf-8');header('Cache-Control: no-store');
  $pending=!empty($_SESSION['gc_sync_pending']);
+ $minimum=($_POST['interval']??'')==='calendar'?12:55;
  $last=(int)($_SESSION['gc_auto_attempt']??0);
- if(!$pending&&time()-$last<55){echo json_encode(['ok'=>true,'status'=>'throttled']);exit;}
+ if(!$pending&&time()-$last<$minimum){echo json_encode(['ok'=>true,'status'=>'throttled']);exit;}
  $_SESSION['gc_auto_attempt']=time();unset($_SESSION['gc_sync_pending']);session_write_close();
  try{
   if(!gc_ready($pdo)||!gc_runtime_ready()||!($c=gc_connection($pdo,$uid))||!$c['enabled']){echo json_encode(['ok'=>true,'status'=>'disabled']);exit;}
-  $ran=gc_sync($pdo,$uid,$pending?0:55);
+  $ran=gc_sync($pdo,$uid,$pending?0:$minimum);
   $c=gc_connection($pdo,$uid);
   echo json_encode(['ok'=>true,'status'=>$ran?'synced':'recent','last_sync'=>$c['last_sync']??null,'last_error'=>$c['last_error']??null],JSON_UNESCAPED_UNICODE);
  }catch(Throwable $e){http_response_code(503);echo json_encode(['ok'=>false,'status'=>'retry','message'=>$e instanceof PDOException?'No se pudo sincronizar.':$e->getMessage()],JSON_UNESCAPED_UNICODE);}
