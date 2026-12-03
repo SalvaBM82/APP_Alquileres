@@ -25,7 +25,7 @@ if($ready&&$_SERVER['REQUEST_METHOD']==='POST'){
    foreach($fields as $k=>$table)if($ids[$k])management_row($pdo,$table,$ids[$k]);
    $f=$_FILES['archivo']??[];if(($f['error']??1)!==UPLOAD_ERR_OK||!is_uploaded_file($f['tmp_name']))throw new RuntimeException('Selecciona un archivo. Revisa los límites PHP de subida.');
    $size=filesize($f['tmp_name']);if(!$size||$size>5*1024*1024)throw new RuntimeException('Máximo 5 MB por documento.');
-   $packet=(int)$pdo->query('SELECT @@max_allowed_packet')->fetchColumn();if($size+65536>$packet)throw new RuntimeException('El servidor de base de datos necesita aumentar max_allowed_packet.');
+   $packet=(int)$pdo->query('SELECT @@max_allowed_packet')->fetchColumn();if($size*2+65536>$packet)throw new RuntimeException('El servidor de base de datos necesita aumentar max_allowed_packet.');
    $mime=(new finfo(FILEINFO_MIME_TYPE))->file($f['tmp_name']);$extensions=['application/pdf'=>'pdf','image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp'];
    if(!isset($extensions[$mime]))throw new RuntimeException('Solo se admiten PDF, JPG, PNG y WebP.');
    $title=management_text($_POST['titulo']??'',160,'título',true);$category=$_POST['categoria']??'';if(!isset($categories[$category]))throw new RuntimeException('Categoría no válida.');

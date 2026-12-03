@@ -65,6 +65,14 @@ function economy_property_scope(PDO $pdo,int $tenant=0): array {
             $row=$i;$row['importe']=economy_decimal($part['amount']);$row['aplicado']=economy_decimal($part['applied']);$row['property']=$part['scope'];$portions[]=$row;
         }
     }
+    // Los gastos directos no pertenecen a un inquilino ni a un contrato. No se crean deudas ficticias.
+    if(!$tenant&&economy_direct_expenses_ready($pdo)){
+        $q=$pdo->query("SELECT g.*,u.nombre unidad,l.nombre ubicacion,l.id ubicacion_id FROM gastos_inmueble g JOIN unidades u ON u.id=g.unidad_id JOIN ubicaciones l ON l.id=u.ubicacion_id WHERE g.anulado=0 ORDER BY g.fecha,g.id");
+        foreach($q->fetchAll() as $g){
+            $scope=['key'=>'expense:'.$g['unidad_id'],'contract'=>0,'location'=>(int)$g['ubicacion_id'],'unit'=>(int)$g['unidad_id'],'label'=>$g['ubicacion'].' / '.$g['unidad'],'kind'=>'property'];
+            $charges[]=['id'=>'G-'.$g['id'],'inquilino_id'=>0,'periodo'=>substr($g['fecha'],0,7),'fecha'=>$g['fecha'],'concepto'=>$g['concepto'],'importe'=>$g['importe'],'aplicado'=>'0.00','naturaleza'=>'GASTO','property'=>$scope,'direct_expense'=>true];
+        }
+    }
     return ['people'=>$people,'charges'=>$charges,'incomes'=>$incomes,'portions'=>$portions,'deposits'=>$deposits,'contract_aware'=>$ready];
 }
 function economy_property_matches(array $scope,int $location=0,int $unit=0,int $contract=0): bool {
@@ -98,8 +106,14 @@ function economy_property_rollup(array $groups,string $level,array $labels=[]): 
         if(!isset($out[$id]))$out[$id]=['id'=>$id,'label'=>$id?($labels[$id]??$p['label']):'Sin inmueble confirmado','totals'=>economy_empty_totals(),'incomes'=>[],'provisional'=>false];
         foreach($out[$id]['totals'] as $k=>$v)$out[$id]['totals'][$k]+=$g['totals'][$k];
         foreach($g['incomes'] as $i)$out[$id]['incomes'][]=$i;
-        if($p['kind']!=='contract'||$g['totals']['review'])$out[$id]['provisional']=true;
+        if(in_array($p['kind'],['legacy','unknown'],true)||$g['totals']['review'])$out[$id]['provisional']=true;
     }
     uasort($out,static fn($a,$b)=>strcmp($a['label'],$b['label']));
     return $out;
+}
+
+function economy_direct_expenses_ready(PDO $pdo): bool {
+ static $ready=null;
+ if($ready===null)$ready=(int)$pdo->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='gastos_inmueble'")->fetchColumn()===1;
+ return $ready;
 }

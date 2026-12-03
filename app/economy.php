@@ -138,8 +138,8 @@ function economy_summary(PDO $pdo,int $tenant=0,int $location=0,int $unit=0,int 
         if(!economy_property_matches($c['property'],$location,$unit,$contract))continue;
         $period=$c['periodo'];$tid=(int)$c['inquilino_id'];$mark($tid,$c['property']);
         if(!isset($out['periods'][$period]))$out['periods'][$period]=economy_empty_totals();
-        if(!isset($out['tenants'][$tid][$period]))$out['tenants'][$tid][$period]=economy_empty_totals();
-        economy_add_charge($out['periods'][$period],$c);economy_add_charge($out['tenants'][$tid][$period],$c);
+        economy_add_charge($out['periods'][$period],$c);
+        if($tid){if(!isset($out['tenants'][$tid][$period]))$out['tenants'][$tid][$period]=economy_empty_totals();economy_add_charge($out['tenants'][$tid][$period],$c);}
         if($tenant)$out['charges'][]=$c;
     }
     // Sin filtro de inmueble, conservar cada ingreso original para la ficha y los totales.

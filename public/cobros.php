@@ -49,7 +49,7 @@ $selected=null;foreach($visible as $t)if((int)$t['id']===$tenant)$selected=$t;
 if(!$selected)$tenant=0;
 $annual=[];$charges=[];$incomes=[];$applications=[];$summary=economy_empty_totals();
 if($ready){
- $reportCharges=array_filter($propertyReport['property_scope']['charges'],fn($c)=>$c['periodo']>=$year.'-01'&&$c['periodo']<=$year.'-12'&&economy_property_matches($c['property'],$location));
+ $reportCharges=array_filter($propertyReport['property_scope']['charges'],fn($c)=>empty($c['direct_expense'])&&$c['periodo']>=$year.'-01'&&$c['periodo']<=$year.'-12'&&economy_property_matches($c['property'],$location));
  foreach($reportCharges as $c){
   $tid=(int)$c['inquilino_id'];$month=(int)substr($c['periodo'],5,2);
   if(!isset($annual[$tid][$month]))$annual[$tid][$month]=economy_empty_totals();

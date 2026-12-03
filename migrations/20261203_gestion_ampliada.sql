@@ -68,3 +68,21 @@ CREATE TABLE IF NOT EXISTS fianzas_devoluciones_anuladas (
  usuario_id INT UNSIGNED NOT NULL, creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
  FOREIGN KEY(devolucion_id) REFERENCES fianzas_devoluciones(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
+
+-- Gastos directos sin inquilino y control de importaciones bancarias.
+CREATE TABLE IF NOT EXISTS gastos_inmueble (
+ id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, unidad_id INT UNSIGNED NOT NULL,
+ incidencia_id INT UNSIGNED NULL UNIQUE, fecha DATE NOT NULL, concepto VARCHAR(255) NOT NULL,
+ importe DECIMAL(10,2) NOT NULL, pagado TINYINT(1) NOT NULL DEFAULT 0,
+ anulado TINYINT(1) NOT NULL DEFAULT 0, motivo_anulacion VARCHAR(255) NULL,
+ usuario_id INT UNSIGNED NOT NULL, creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+ FOREIGN KEY(unidad_id) REFERENCES unidades(id) ON DELETE RESTRICT,
+ FOREIGN KEY(incidencia_id) REFERENCES incidencias(id) ON DELETE RESTRICT,
+ INDEX idx_gi_fecha(fecha)
+) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS importaciones_bancarias (
+ huella CHAR(64) PRIMARY KEY, ingreso_id INT UNSIGNED NOT NULL UNIQUE,
+ referencia VARCHAR(190) NULL, usuario_id INT UNSIGNED NOT NULL,
+ creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+ FOREIGN KEY(ingreso_id) REFERENCES ingresos(id) ON DELETE RESTRICT
+) ENGINE=InnoDB;
