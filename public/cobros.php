@@ -64,6 +64,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   }elseif($action==='unlink'){
    $id=(int)($_POST['aplicacion_id']??0);
    $q=$pdo->prepare('SELECT a.ingreso_id,a.cargo_id FROM ingresos_aplicaciones a JOIN ingresos i ON i.id=a.ingreso_id WHERE a.id=? AND i.inquilino_id=? FOR UPDATE');$q->execute([$id,$tenant]);$link=$q->fetch();if(!$link)throw new RuntimeException('Aplicación no encontrada.');$source=(int)$link['ingreso_id'];economy_lock_record($pdo,'cargos',(int)$link['cargo_id']);
+   economy_historical_guard($pdo,(int)$link['cargo_id']);
    economy_receipt_guard($pdo,'INGRESO',$source);
    $q=$pdo->prepare("DELETE a FROM ingresos_aplicaciones a JOIN ingresos i ON i.id=a.ingreso_id WHERE a.id=? AND i.inquilino_id=? AND i.origen='NORMAL'");
    $q->execute([$id,$tenant]);if(!$q->rowCount())throw new RuntimeException('Aplicación no encontrada o protegida.');

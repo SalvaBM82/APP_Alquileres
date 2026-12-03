@@ -5,8 +5,11 @@ require_admin();
 require_once __DIR__.'/../app/economy_history.php';
 require_once __DIR__.'/../app/tabs.php';
 $ready=economy_ready($pdo)&&economy_historical_ready($pdo)&&management_ready($pdo);
-$tabs=['analisis'=>['Analizar historial','regularizacion.php'],'confirmados'=>['Pagos históricos confirmados','regularizacion.php?tab=confirmados']];
-$tab=app_tab($tabs,'analisis');$error='';$rows=[];$confirmed=[];
+$tabs=['analisis'=>['Analizar historial','regularizacion.php'],'cierre'=>['Cerrar antiguos inquilinos','regularizacion.php?tab=cierre'],'confirmados'=>['Pagos históricos confirmados','regularizacion.php?tab=confirmados']];
+$tab=app_tab($tabs,'analisis');$error='';$rows=[];$confirmed=[];$closure=[];$selectedIds=[];
+if($tab==='cierre'){
+    try{$selectedIds=history_close_ids($_GET['inquilinos']??[]);}catch(Throwable $ex){$error=$ex->getMessage();}
+}
 if($_SERVER['REQUEST_METHOD']==='POST'){
     verify_csrf();
     try{
@@ -24,6 +27,17 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
             if($chosen&&($_POST['confirmar_historicos']??'')!=='1')throw new RuntimeException('Confirma expresamente que los pagos históricos seleccionados fueron cobrados.');
             $result=history_confirm($pdo,$fresh,$chosen,management_actor());
             $message='Regularización completada: '.$result['classified'].' cargos clasificados, '.$result['payments'].' ingresos aplicados y '.$result['historical'].' pagos históricos confirmados. No se han creado ingresos.';
+        }elseif($action==='close_inactive'){
+            if(($_POST['confirmar']??'')!=='1'||($_POST['pagados']??'')!=='1')throw new RuntimeException('Confirma los pagos y la copia de seguridad.');
+            $selectedIds=history_close_ids($_POST['inquilinos']??[]);
+            if(!$selectedIds)throw new RuntimeException('Selecciona inquilinos inactivos.');
+            $fresh=history_close_load($pdo,$selectedIds,true);
+            if(!is_string($_POST['fingerprint']??null)||!hash_equals(history_fingerprint($fresh),$_POST['fingerprint']))throw new RuntimeException('Los datos han cambiado. Revisa de nuevo el análisis.');
+            $choices=$_POST['naturaleza']??[];
+            if(!is_array($choices))throw new RuntimeException('Clasificación no válida.');
+            $reason=management_text($_POST['motivo']??'',255,'el motivo del cierre',true);
+            $result=history_close_confirm($pdo,$fresh,$choices,management_actor(),$reason);
+            $tab='cierre';$message='Cierre completado: '.$result['payments'].' ingresos conciliados, '.$result['historical'].' saldos históricos reconocidos ('.economy_euro($result['amount']).'). '.$result['review'].' cargos requieren revisión. No se han creado ingresos.';
         }elseif($action==='revoke'){
             $reason=management_text($_POST['motivo']??'',255,'el motivo de rectificación',true);
             history_revoke($pdo,(int)($_POST['cargo_id']??0),$reason);$tab='confirmados';$message='Reconocimiento retirado. Se ha recalculado la deuda sin modificar los ingresos.';
@@ -34,6 +48,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
 if($ready){
     try{
         if($tab==='analisis')$rows=history_load($pdo);
+        elseif($tab==='cierre')$closure=history_close_load($pdo,$selectedIds);
         else $confirmed=$pdo->query('SELECT h.*,c.concepto,c.mes,c.fecha,t.nombre,u.nombre actor FROM cargos_pagos_historicos h JOIN cargos c ON c.id=h.cargo_id JOIN inquilinos t ON t.id=c.inquilino_id LEFT JOIN usuarios u ON u.id=h.usuario_id ORDER BY h.confirmado_en DESC,c.id DESC')->fetchAll();
     }catch(Throwable $ex){$error='No se pudo preparar el análisis. Comprueba los movimientos y las migraciones.';$rows=[];}
 }
@@ -59,6 +74,25 @@ foreach($rows as $row){$p=$row['plan'];$h=$row['history'];$counts['classificatio
 <?php if($counts['classification']||$counts['payments']||$counts['historical']):?><section class="panel"><h2>Confirmar regularización</h2><form method="post" id="regularization-confirm"><?php management_csrf();?><input type="hidden" name="action" value="confirm"><input type="hidden" name="fingerprint" value="<?=e(history_fingerprint($rows))?>">
 <?php if($counts['historical']):?><div class="actions"><button type="button" class="btn outline" id="history-select-all">Seleccionar todos los pagos históricos elegibles</button><button type="button" class="btn outline" id="history-select-none">Limpiar selección</button></div><p class="muted" id="history-selection" aria-live="polite">Ningún pago histórico seleccionado.</p><label class="mgmt-check-label"><input class="mgmt-check" type="checkbox" name="confirmar_historicos" value="1"><span>Confirmo que los pagos históricos seleccionados realmente se cobraron. Reconocerlos sin crear ingresos.</span></label><script>(()=>{const boxes=[...document.querySelectorAll('.historical-select')],label=document.getElementById('history-selection');const update=()=>label.textContent=boxes.filter(x=>x.checked).length+' de '+boxes.length+' pagos históricos seleccionados.';boxes.forEach(x=>x.addEventListener('change',update));document.getElementById('history-select-all').addEventListener('click',()=>{boxes.forEach(x=>x.checked=true);update();});document.getElementById('history-select-none').addEventListener('click',()=>{boxes.forEach(x=>x.checked=false);update();});})();</script><?php endif;?>
 <label class="mgmt-check-label"><input class="mgmt-check" type="checkbox" name="confirmar" value="1" required><span>He revisado las propuestas de todos los inquilinos y tengo una copia de seguridad reciente.</span></label><div class="actions"><button class="btn primary">Regularizar historial completo</button><a class="btn outline" href="backup.php">Copias de seguridad</a></div></form></section><?php endif;?>
+<?php elseif($tab==='cierre'):?>
+<?php $inactive=$pdo->query("SELECT id,nombre,fecha_salida FROM inquilinos WHERE estado='INACTIVO' ORDER BY nombre,id")->fetchAll();?>
+<section class="panel"><h2>Cerrar saldo de antiguos inquilinos</h2><p>Utiliza esta opción únicamente cuando sabes que el inquilino anterior está al día. No afecta a inquilinos activos, contratos abiertos, fianzas ni ingresos existentes. Primero se proponen las aplicaciones de ingresos identificables; el resto se reconoce como pago histórico, incluso si estaba pendiente o parcialmente pagado.</p>
+<form method="get" action="regularizacion.php"><input type="hidden" name="tab" value="cierre">
+<?php foreach($inactive as $t):?><label class="mgmt-check-label"><input class="mgmt-check" type="checkbox" name="inquilinos[]" value="<?=$t['id']?>" <?=in_array((int)$t['id'],$selectedIds,true)?'checked':''?>><span><?=e($t['nombre'])?> · Salida: <?=e($t['fecha_salida']??'No consta')?></span></label><?php endforeach;if(!$inactive):?><p>No hay inquilinos inactivos.</p><?php endif;?>
+<div class="actions"><button class="btn primary" <?=$inactive?'':'disabled'?>>Analizar seleccionados</button></div></form></section>
+<?php if($closure):?><form method="post" action="regularizacion.php?tab=cierre" id="close-history-form"><?php management_csrf();?><input type="hidden" name="action" value="close_inactive"><input type="hidden" name="fingerprint" value="<?=e(history_fingerprint($closure))?>"><?php foreach($selectedIds as $id):?><input type="hidden" name="inquilinos[]" value="<?=$id?>"><?php endforeach;?>
+<?php foreach($closure as $row):$total=0;$unknown=0;foreach($row['rows'] as $c){if(!$c['eligible'])continue;if($c['nature']==='COBRAR')$total+=$c['left'];else $unknown+=$c['left'];}?>
+<section class="panel"><h2><?=e($row['tenant']['nombre'])?></h2><p>Ingresos existentes a aplicar: <strong><?=economy_euro(array_sum(array_column($row['plan']['payments'],'applied')))?></strong> · Saldo a reconocer: <strong><?=economy_euro($total)?></strong> · Sin clasificar: <?=economy_euro($unknown)?></p>
+<?php if($row['available']):?><div class="notice warning">Quedarán <?=economy_euro($row['available'])?> de ingresos sin asignar. No se aplicarán a ciegas: revisa si corresponden a estos cargos antes de confirmar. El reconocimiento histórico no suma ingresos ni mueve dinero.</div><?php endif;?>
+<?php if($row['plan']['classification']||$row['plan']['payments']):?><details><summary>Ver clasificación y aplicaciones propuestas</summary><?php foreach($row['plan']['classification'] as $c):?><p><?=e($c['period'].' · '.$c['concept'].' · '.$c['nature'])?> · <?=economy_euro($c['amount'])?></p><?php endforeach;foreach($row['plan']['payments'] as $i):?><p><strong><?=e($i['date'].' · '.$i['concept'].' · '.$i['period'].' · '.$i['source'])?></strong><?php foreach($i['items'] as $item):?><br><?=e($item['concept'])?>: <?=economy_euro($item['amount'])?><?php endforeach;?></p><?php endforeach;?></details><?php endif;?>
+<?php if($row['rows']):?><div class="table-wrap"><table><thead><tr><th>Mes / cargo</th><th>Pagador anterior</th><th>Importe</th><th>Aplicado (incl. propuesta)</th><th>Saldo</th><th>Tratamiento</th></tr></thead><tbody><?php foreach($row['rows'] as $c):?><tr><td><?=e($c['period'].' · '.$c['concept'])?></td><td><?=e($c['payer'])?></td><td><?=economy_euro($c['amount'])?></td><td><?=economy_euro($c['applied']+$c['proposed'])?></td><td><?=economy_euro($c['left'])?></td><td><?php if(!$c['eligible']):?>Revisión manual (fecha futura, inválida o reconocimiento existente)<?php elseif($c['nature']==='REVISAR'):?><select name="naturaleza[<?=$c['id']?>]" class="close-classification" aria-label="Clasificación <?=e($c['concept'])?>"><option value="REVISAR">Dejar por revisar</option><option value="COBRAR">Cobrado por el propietario</option><option value="GASTO">Gasto del propietario</option></select><?php else:?>Pago histórico confirmado<?php endif;?></td></tr><?php endforeach;?></tbody></table></div><?php else:?><p>No hay saldos restantes en este inquilino.</p><?php endif;?>
+</section><?php endforeach;?>
+<section class="panel"><h2>Confirmar cierre histórico</h2><p class="muted">Clasifica los cargos dudosos como cobros o gastos antes de confirmar. Si son todos del mismo tipo, puedes hacerlo en bloque.</p><div class="actions"><button type="button" class="btn outline" data-close-nature="COBRAR">Clasificar todos los dudosos como cobros</button><button type="button" class="btn outline" data-close-nature="GASTO">Clasificar todos los dudosos como gastos</button><button type="button" class="btn outline" data-close-nature="REVISAR">Restablecer clasificación</button></div>
+<label>Motivo del cierre<input name="motivo" maxlength="255" required value="Inquilino anterior: saldo histórico confirmado al día"></label>
+<label class="mgmt-check-label"><input class="mgmt-check" type="checkbox" name="pagados" value="1" required><span>Confirmo que todos los saldos a reconocer de los inquilinos seleccionados están realmente pagados, incluso si hay ingresos sin asignar. He revisado las clasificaciones y aplicaciones propuestas.</span></label>
+<label class="mgmt-check-label"><input class="mgmt-check" type="checkbox" name="confirmar" value="1" required><span>Tengo una copia de seguridad reciente.</span></label>
+<div class="actions"><button class="btn primary">Confirmar cierre histórico</button><a class="btn outline" href="backup.php">Copias de seguridad</a></div></section></form>
+<script>document.querySelectorAll('[data-close-nature]').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.close-classification').forEach(s=>s.value=b.dataset.closeNature);}));</script><?php endif;?>
 <?php else:?><section class="panel"><h2>Pagos históricos confirmados</h2><p class="muted">No son movimientos de caja. Puedes retirar un reconocimiento para devolver el cargo a pendiente y conciliar un ingreso real si lo localizas.</p><div class="table-wrap"><table><thead><tr><th>Inquilino</th><th>Periodo / cargo</th><th>Importe</th><th>Confirmado</th><th>Acciones</th></tr></thead><tbody><?php foreach($confirmed as $r):?><tr><td><?=e($r['nombre'])?></td><td><?=e(($r['mes']?:substr($r['fecha'],0,7)).' · '.$r['concepto'])?></td><td><?=money($r['importe'])?></td><td><?=e($r['confirmado_en'].' · '.($r['actor']??'Usuario eliminado'))?></td><td><button class="btn outline" type="button" data-mgmt-open="revoke-<?=$r['cargo_id']?>">Rectificar</button></td></tr><?php endforeach;if(!$confirmed):?><tr><td colspan="5">No hay reconocimientos históricos.</td></tr><?php endif;?></tbody></table></div></section>
 <?php foreach($confirmed as $r):?><dialog class="mgmt" id="revoke-<?=$r['cargo_id']?>"><h2>Retirar pago histórico</h2><p><?=e($r['nombre'].' · '.$r['concepto'])?> · <?=money($r['importe'])?></p><form method="post"><?php management_csrf();?><input type="hidden" name="action" value="revoke"><input type="hidden" name="cargo_id" value="<?=$r['cargo_id']?>"><label>Motivo<textarea name="motivo" maxlength="255" required></textarea></label><div class="actions"><button class="btn danger">Retirar reconocimiento</button><button type="button" class="btn outline" data-mgmt-close>Cancelar</button></div></form></dialog><?php endforeach;?>
 <?php endif;management_end();?>

@@ -18,3 +18,14 @@ $p=assisted_plan([$c],[$i],[],[],'2026-12-03');hc(!$p['payments'],'No se aplica 
 hc(economy_suggest_nature('Facturas de Internet','Inquilino')==='COBRAR','Clasifica la categoría histórica de Internet');
 hc(economy_payment_type('Facturas de electricidad')==='luz','Normaliza la categoría histórica de electricidad');
 hc(economy_suggest_nature('Facturas de Internet','Propietario')==='REVISAR','No deduce que un suministro del propietario sea deuda');
+
+$c=['id'=>71,'periodo'=>'2025-01','fecha'=>'2025-01-01','concepto'=>'Alquiler','tipo'=>'Alquiler','importe'=>'450.00','aplicado'=>'200.00','historico'=>'0.00','naturaleza'=>'COBRAR','estado_pago'=>'PENDIENTE','pagado_por'=>'Inquilino'];
+$empty=['classification'=>[],'payments'=>[]];
+$close=history_close_rows([$c],$empty,'2026-12-03');
+hc($close[71]['left']===25000&&$close[71]['eligible'],'Cierre reconoce solo saldo parcial');
+$plan=$empty;$plan['payments'][3]=['items'=>[71=>['amount'=>5000]]];
+hc(history_close_rows([$c],$plan,'2026-12-03')[71]['left']===20000,'Cierre descuenta ingresos propuestos');
+$c['naturaleza']='GASTO';hc(!history_close_rows([$c],$empty,'2026-12-03'),'No reconoce gastos como cobros');
+$c['naturaleza']='COBRAR';$c['historico']='250.00';hc(!history_close_rows([$c],$empty,'2026-12-03'),'No duplica reconocimiento');
+$c['historico']='0.00';$c['fecha']='2027-01-01';$c['periodo']='2027-01';hc(!history_close_rows([$c],$empty,'2026-12-03')[71]['eligible'],'No reconoce cargos futuros');
+hc(history_close_ids(['3','1','3'])===[1,3],'Selección única y ordenada');
