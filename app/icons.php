@@ -19,6 +19,7 @@ function app_icon(string $name): string {
       'fianzas'=>'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/>',
       'devoluciones'=>'<path d="m9 6-5 5 5 5M4 11h10a6 6 0 0 1 6 6v3"/>',
       'recibos'=>'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2ZM9 8h6m-6 4h6m-6 4h3"/>',
+      'rentabilidad'=>'<path d="M3 3v18h18M6 15l5-5 4 3 6-7m-5 0h5v5"/>',
       'estadisticas'=>'<path d="M3 3v18h18M7 17v-5m5 5V7m5 10v-8"/>',
       'calendario'=>'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-13 4h2m4 0h2m-8 3h2"/>',
       'auditoria'=>'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',

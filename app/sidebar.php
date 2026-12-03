@@ -31,6 +31,7 @@ function render_sidebar(string $active): void {
             ['recibos','recibos.php','🧾','Recibos'],
         ],
         'HERRAMIENTAS' => [
+            ['rentabilidad','rentabilidad.php','📈','Rentabilidad'],
             ['estadisticas','estadisticas.php','📊','Estadísticas'],
             ['calendario','calendario.php','📅','Calendario y avisos'],
         ],
