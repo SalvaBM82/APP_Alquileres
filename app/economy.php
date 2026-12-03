@@ -120,23 +120,29 @@ function economy_add_charge(array &$totals,array $charge): void {
     }elseif($charge['naturaleza']==='GASTO')$totals['expense']+=$amount;
     else {$totals['review']++;$totals['review_amount']+=$amount;}
 }
-function economy_summary(PDO $pdo,int $tenant=0,int $location=0): array {
-    $scope=[];$args=[];
-    if($tenant){$scope[]='t.id=?';$args[]=$tenant;}
-    if($location){$scope[]='u.ubicacion_id=?';$args[]=$location;}
-    $where=$scope?' WHERE '.implode(' AND ',$scope):'';
-    $join=' JOIN inquilinos t ON t.id=c.inquilino_id LEFT JOIN unidades u ON u.id=t.unidad_id';
-    $q=$pdo->prepare(economy_charge_sql().$join.$where.' ORDER BY periodo,c.id');$q->execute($args);
-    $out=['periods'=>[],'tenants'=>[],'charges'=>[],'incomes'=>[],'deposits'=>[]];
-    foreach($q->fetchAll() as $c){
-        $period=$c['periodo'];$tid=(int)$c['inquilino_id'];
+function economy_summary(PDO $pdo,int $tenant=0,int $location=0,int $unit=0,int $contract=0): array {
+    require_once __DIR__.'/contract_economy.php';
+    require_once __DIR__.'/economy_properties.php';
+    $scope=economy_property_scope($pdo,$tenant);
+    $out=['periods'=>[],'tenants'=>[],'charges'=>[],'incomes'=>[],'deposits'=>[],'people'=>$scope['people'],'property_scope'=>$scope,'tenant_properties'=>[]];
+    $mark=static function(int $tid,array $p)use(&$out): void {$out['tenant_properties'][$tid][$p['key']]=$p;};
+    foreach($scope['charges'] as $c){
+        if(!economy_property_matches($c['property'],$location,$unit,$contract))continue;
+        $period=$c['periodo'];$tid=(int)$c['inquilino_id'];$mark($tid,$c['property']);
         if(!isset($out['periods'][$period]))$out['periods'][$period]=economy_empty_totals();
         if(!isset($out['tenants'][$tid][$period]))$out['tenants'][$tid][$period]=economy_empty_totals();
         economy_add_charge($out['periods'][$period],$c);economy_add_charge($out['tenants'][$tid][$period],$c);
         if($tenant)$out['charges'][]=$c;
     }
-    $q=$pdo->prepare(economy_income_sql().' JOIN inquilinos t ON t.id=i.inquilino_id LEFT JOIN unidades u ON u.id=t.unidad_id'.$where.' ORDER BY i.fecha DESC,i.id DESC');$q->execute($args);$out['incomes']=$q->fetchAll();
-    $q=$pdo->prepare('SELECT f.* FROM fianzas f JOIN inquilinos t ON t.id=f.inquilino_id LEFT JOIN unidades u ON u.id=t.unidad_id'.$where.' ORDER BY f.fecha DESC,f.id DESC');$q->execute($args);$out['deposits']=$q->fetchAll();
+    // Sin filtro de inmueble, conservar cada ingreso original para la ficha y los totales.
+    foreach($scope['portions'] as $i)if(economy_property_matches($i['property'],$location,$unit,$contract)){
+        $mark((int)$i['inquilino_id'],$i['property']);
+        if($location||$unit||$contract)$out['incomes'][]=$i;
+    }
+    if(!$location&&!$unit&&!$contract)$out['incomes']=$scope['incomes'];
+    foreach($scope['deposits'] as $f)if(economy_property_matches($f['property'],$location,$unit,$contract)){
+        $mark((int)$f['inquilino_id'],$f['property']);$out['deposits'][]=$f;
+    }
     return $out;
 }
 function economy_period_totals(array $periods,string $from='',string $to=''): array {
